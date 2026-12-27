@@ -30,7 +30,7 @@
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | VS Code / Open VSX 확장 — 프로젝트 문서 및 연결된 Obsidian 볼트 지원 |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | Claude Code · Codex · Google Antigravity용 TOW 에이전트 스킬 |
 
-![Tag Ontology 데모](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Tag Ontology 데모](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## 핵심 기능
 

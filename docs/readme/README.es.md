@@ -30,7 +30,7 @@ Este complemento es el **cliente de Obsidian** para el ecosistema Tag Ontology: 
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | Extensión de VS Code / Open VSX para documentación de proyectos y bóvedas conectadas de Obsidian |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | Habilidades de agente TOW para Claude Code, Codex y Google Antigravity |
 
-![Demostración de Tag Ontology](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Demostración de Tag Ontology](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## Características principales
 

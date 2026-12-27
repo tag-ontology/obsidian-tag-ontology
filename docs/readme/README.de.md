@@ -30,7 +30,7 @@ Dieses Plugin ist der **Obsidian-Client** im Tag-Ontology-Ökosystem und bietet 
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | VS-Code- / Open-VSX-Erweiterung für Projektdokumentation und verknüpfte Obsidian-Vaults |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | TOW-Agenten-Skills für Claude Code, Codex und Google Antigravity |
 
-![Tag Ontology Demo](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Tag Ontology Demo](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## Kernfunktionen
 
