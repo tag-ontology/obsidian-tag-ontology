@@ -8,34 +8,36 @@
 
 | 명령어 | 사용 가능 조건 | 설명 |
 | --- | --- | --- |
-| `Tag Ontology: Open graph` | 항상 | 독립 그래프 뷰를 엽니다(**Integrate with Obsidian core graph**가 켜져 있으면 Obsidian 기본 Graph 뷰를 엽니다). 이미 열린 탭이 있으면 재사용합니다. |
-| `Tag Ontology: Open 3D graph` | **Enable 3D view (beta)** 활성화 시 | 열린 그래프 탭을 3D로 전환하거나 새 3D 그래프 탭을 엽니다. |
-| `Tag Ontology: Open ontology explorer` | **Enable ontology explorer (beta)** 활성화 시 | 열린 그래프 탭을 Ontology Explorer로 전환하거나 새 탭을 엽니다. |
-| `Tag Ontology: Reload dictionary` | 항상 | 사전 JSON 파일을 다시 불러오고 볼트의 노트 메타데이터를 다시 스캔합니다. |
+| `Tag Ontology: 그래프 열기` | 항상 | 독립 그래프 뷰를 엽니다(**Obsidian 기본 그래프와 연동**이 켜져 있으면 Obsidian 기본 Graph 뷰를 엽니다). 이미 열린 탭이 있으면 재사용합니다. |
+| `Tag Ontology: 3D 그래프 열기` | **3D 보기 사용 (beta)** 활성화 시 | 열린 그래프 탭을 3D로 전환하거나 새 3D 그래프 탭을 엽니다. |
+| `Tag Ontology: 온톨로지 탐색기 열기` | **온톨로지 탐색기 사용 (beta)** 활성화 시 | 열린 그래프 탭을 온톨로지 탐색기로 전환하거나 새 탭을 엽니다. |
+| `Tag Ontology: 사전 다시 불러오기` | 항상 | 사전 JSON 파일을 다시 불러오고 볼트의 노트 메타데이터를 다시 스캔합니다. |
 
 ## 플러그인 설정
 
-설정은 **Settings → Tag Ontology** 아래 여섯 개 섹션으로 구성됩니다:
+설정은 **설정 → Tag Ontology** 아래 일곱 개 섹션으로 구성됩니다:
 
 | 섹션 | 설정 | 용도 |
 | --- | --- | --- |
-| **General** | Language | Obsidian 언어를 자동으로 따르거나 11개 언어(`en`, `ko`, `ja`, `zh-CN`, `zh-TW`, `es`, `fr`, `de`, `pt-BR`, `ru`, `it`) 중 하나를 선택해 즉시 반영합니다. |
-| **Dictionary** | Dictionary path | `tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, `Tag-Dictionary.json` 순서로 자동 탐색하거나 사용자 지정 `.json` 경로를 사용합니다. |
-| **Dictionary** | Kebab-case names | 태그를 생성하거나 이름을 바꿀 때 소문자와 숫자를 하이픈으로 연결한 형식을 강제합니다(TOW 규칙과 일치). |
-| **Colors** | Color mode & Palettes | Obsidian 기본값, 단일 색상(Single color), 또는 **Hierarchy depth**(루트에서 태그까지의 최장 경로 기준) 중 하나를 선택합니다. 내장 프리셋, 단계별 `#rrggbb` 색상 편집, 사용자 저장 **My palettes**를 지원합니다. |
-| **Sidebar** | Tag lists | 태그 목록을 줄바꿈 칩 형태 또는 한 줄당 하나의 태그로 표시합니다. |
-| **Focus** | Focus mode | 선택한 태그와 이웃, 직접 연결된 노트 또는 전체 하위 가지를 강조하고 관련 없는 노드는 흐리게 표시합니다(6개 범위). |
-| **Additional views** | Integrate with Obsidian core graph | 데스크톱 전용(기본값 꺼짐). 독립 2D 뷰 대신 Obsidian 기본 Graph 뷰 위에 Tag Ontology를 덧씌웁니다. |
-| **Additional views** | Enable vertical tree / horizontal tree / 3D view (beta) / ontology explorer (beta) | 개별 모드 버튼과 명령어의 활성화 여부를 전환합니다. |
+| **일반** | 언어 | Obsidian 언어를 자동으로 따르거나 11개 언어(`en`, `ko`, `ja`, `zh-CN`, `zh-TW`, `es`, `fr`, `de`, `pt-BR`, `ru`, `it`) 중 하나를 선택해 즉시 반영합니다. |
+| **사전** | 사전 경로 | `tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, `Tag-Dictionary.json` 순서로 자동 탐색하거나 사용자 지정 `.json` 경로를 사용합니다. |
+| **사전** | kebab-case 태그 이름 제한 | 태그를 생성하거나 이름을 바꿀 때 소문자와 숫자를 하이픈으로 연결한 형식을 강제합니다(TOW 규칙과 일치). |
+| **색상** | 색상 모드, 팔레트 | Obsidian 기본값, 단일 색상, **계층 깊이별**(루트에서 태그까지의 최장 경로 기준) 중 하나를 선택합니다. 내장 프리셋, 단계별 `#rrggbb` 색상 편집, 사용자 저장 **내 팔레트**를 지원합니다. |
+| **사이드바** | 태그 목록 표시 방식 | 태그 목록을 줄바꿈 칩 형태 또는 한 줄당 하나의 태그로 표시합니다. |
+| **포커스** | 포커스 모드 | 선택한 태그와 이웃, 직접 연결된 노트 또는 전체 하위 가지를 강조하고 관련 없는 노드는 흐리게 표시합니다(6개 범위). |
+| **그래프** | 태그 크기 모드, 태그 크기 기준 | 어떤 연결을 기준으로 태그 노드를 크게 그릴지 정합니다. 모드는 화면 연결, 항상 크게, 펼치면 크게 중에서, 기준은 태그 연결만, 노트 연결만, 태그 + 노트 연결 중에서 고릅니다. |
+| **그래프** | 연결 수에 따른 노트 크기 | 연결이 많은 노트를 더 크게 그립니다. |
+| **추가 보기** | Obsidian 기본 그래프와 연동 | 데스크톱 전용(기본값 꺼짐). 독립 2D 뷰 대신 Obsidian 기본 Graph 뷰 위에 Tag Ontology를 덧씌웁니다. |
+| **추가 보기** | 세로 트리 / 가로 트리 / 3D 보기 (beta) / 온톨로지 탐색기 (beta) 사용 | 개별 모드 버튼과 명령어의 활성화 여부를 전환합니다. |
 
 ## 공용 그래프 설정 패널 (`⚙`)
 
 2D, 트리, 3D 뷰는 3개 섹션으로 이루어진 하나의 톱니바퀴 패널을 공유하며, 열린 탭들 사이에서 상태가 유지됩니다:
 
-- **Filters:** 검색 쿼리(`path:`, `file:`, `tag:`, `-` 제외, 따옴표 구문), Attachments, Existing files only, Orphans.
-- **Display:** Arrows on note links, Text fade threshold, Node size, Link thickness, Tag size mode(`visible`, `cumulative`, `expanded`) & basis(`tag`, `link`, `tag+link`), Scale note size by links, Focus mode, 3D perspective labels, Label size.
-- **Forces:** Drag tension, Center force, Repel force, Link force, Link distance.
-- **초기화:** **Display**와 **Forces**의 섹션 단위 `↺` 아이콘은 해당 섹션만 초기화하고, 오른쪽 상단의 `↺` 아이콘은 모든 기본값을 복원합니다.
+- **필터:** 검색 쿼리(`path:`, `file:`, `tag:`, `-` 제외, 따옴표 구문), 첨부 파일, 존재하는 파일만 표시, 미연결 노트.
+- **표시:** 화살표, 텍스트 표시 시작점, 노드 크기, 링크 두께, 태그 크기 모드(화면 연결, 항상 크게, 펼치면 크게)와 기준(태그 연결만, 노트 연결만, 태그 + 노트 연결), 연결 수에 따른 노트 크기, 포커스 모드, 원근 라벨(3D), 라벨 크기.
+- **장력:** 드래그 장력, 중심 장력, 반발력, 링크 장력, 링크 거리.
+- **초기화:** **표시**와 **장력**의 섹션 단위 `↺` 아이콘은 해당 섹션만 초기화하고, 오른쪽 상단의 `↺` 아이콘은 모든 기본값을 복원합니다.
 
 ## 사전 탐색 및 동기화 규칙
 

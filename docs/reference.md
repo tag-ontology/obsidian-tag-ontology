@@ -15,7 +15,7 @@ Open the Command Palette (`Ctrl+P` / `Cmd+P`):
 
 ## Plugin Settings
 
-Settings are organized under six sections in **Settings → Tag Ontology**:
+Settings are organized under seven sections in **Settings → Tag Ontology**:
 
 | Section | Setting | Purpose |
 | --- | --- | --- |
@@ -25,6 +25,8 @@ Settings are organized under six sections in **Settings → Tag Ontology**:
 | **Colors** | Color mode & Palettes | Choose Obsidian default, Single color, or **Hierarchy depth** (longest root-to-tag path). Supports built-in presets, per-level `#rrggbb` editing, and saved **My palettes**. |
 | **Sidebar** | Tag lists | Render tag lists as wrapped chips or one tag per line. |
 | **Focus** | Focus mode | Highlight the selected tag and its neighbors, direct notes, or full descendant branch while fading unrelated nodes (6 scopes). |
+| **Graph** | Tag size mode, Tag size basis | Choose which links make a tag node larger: visible ones, all descendants, or descendants when expanded; and tag links, note links, or both. |
+| **Graph** | Scale note size by links | Draw notes with more links larger. |
 | **Additional views** | Integrate with Obsidian core graph | Desktop only (off by default). Layer Tag Ontology onto Obsidian's built-in Graph view instead of the standalone 2D view. |
 | **Additional views** | Enable vertical tree / horizontal tree / 3D view (beta) / ontology explorer (beta) | Toggle individual mode buttons and commands. |
 
