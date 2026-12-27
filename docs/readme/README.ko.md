@@ -30,15 +30,15 @@
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | VS Code / Open VSX 확장 — 프로젝트 문서 및 연결된 Obsidian 볼트 지원 |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | Claude Code · Codex · Google Antigravity용 TOW 에이전트 스킬 |
 
-![Tag Ontology 데모](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Tag Ontology 데모](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## 핵심 기능
 
 - **독립 2D · 트리 · 마인드맵 · 3D · 탐색기 뷰:** 공용 [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui) 엔진 기반 6개 모드를 한 탭에서 전환하며, 태그 가지 접기/펼치기, 하위 태그 노트 수 집계, 포커스 강조, 우클릭 비교 탭 열기를 지원합니다.
 - **데스크톱 & 모바일(iOS / Android) 지원:** Obsidian 기본 그래프에 의존하지 않고 바로 동작하며 터치 팬·핀치 줌·길게 누르기 메뉴·반응형 오버레이를 제공합니다. 데스크톱에서는 원할 경우 **Obsidian 기본 그래프와 연동** 옵션을 켤 수 있습니다.
-- **시각적 사전 사이드바 & 사전 검사:** 노트를 전혀 수정하지 않고 사이드바에서 태그(상위·하위·연관·별칭·Facet)를 추가·편집·삭제하고, **사전 검사**로 미등록·미사용·별칭·중복 태그를 찾습니다.
+- **시각적 사전 사이드바 & 사전 검사:** 사이드바에서 태그(상위·하위·연관·별칭·Facet)를 추가·편집·삭제합니다. 노트도 함께 바꾸도록 선택하지 않는 한 노트는 그대로입니다. **사전 검사**로 미등록·미사용·별칭·중복 태그를 찾습니다.
 - **공용 그래프 설정 패널 & 계층 깊이 색상:** 2D·트리·3D가 하나의 3섹션 톱니바퀴 패널(**필터 · 표시 · 장력**, 섹션 헤더 `↺` 초기화 포함)을 공유하며, 깊이별 색상 팔레트와 저장된 프리셋을 지원합니다.
-- **11개 언어 & 완전한 로컬 프라이버시:** 11개 언어 실시간 전환, 네트워크 요청·텔레메트리 없음, 원문 Markdown 노트 무수정.
+- **11개 언어 & 완전한 로컬 프라이버시:** 11개 언어 실시간 전환, 네트워크 요청·텔레메트리 없음, Markdown 노트는 직접 선택할 때만 변경.
 
 ## 빠른 시작
 

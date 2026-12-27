@@ -30,15 +30,15 @@ This plugin is the **Obsidian client** for the Tag Ontology ecosystem—giving y
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | VS Code / Open VSX extension for project docs and connected Obsidian vaults |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | TOW agent skills for Claude Code, Codex, and Google Antigravity |
 
-![Tag Ontology demo](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Tag Ontology demo](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## Core Features
 
 - **Standalone 2D, Tree, Mind Map, 3D & Explorer Views:** Six interactive modes in one tab powered by [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui)—collapse/expand tag branches, roll up descendant note counts, focus on the active tag, and right-click any mode to open a comparison tab.
 - **Desktop & Mobile (iOS / Android):** Runs independently of Obsidian's core Graph view out of the box with touch panning, pinch zoom, long-press context menus, and a responsive overlay. Optionally enable **Integrate with Obsidian core graph** on desktop if you prefer working inside the built-in Graph view.
-- **Visual Dictionary Sidebar & Check:** Add, edit, rename, or delete tags (with parents, children, related tags, aliases, and facets) without editing any note file. Run **Dictionary check** to spot unregistered, unused, non-canonical, or redundant tags.
+- **Visual Dictionary Sidebar & Check:** Add, edit, rename, or delete tags (with parents, children, related tags, aliases, and facets) leaving your notes as they are unless you choose to update them too. Run **Dictionary check** to spot unregistered, unused, non-canonical, or redundant tags.
 - **Shared Graph Settings & Depth Colors:** One 3-section gear panel (**Filters**, **Display**, **Forces** with `↺` section-header resets) shared across 2D, trees, and 3D, plus customizable hierarchy-depth color palettes and saved presets.
-- **11 Languages & Private by Design:** Live-localized UI across 11 languages; zero network calls, zero telemetry, and your Markdown notes are never modified.
+- **11 Languages & Private by Design:** Live-localized UI across 11 languages; zero network calls, zero telemetry, and your Markdown notes change only when you ask.
 
 ## Quick Start
 

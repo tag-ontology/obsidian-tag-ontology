@@ -30,15 +30,15 @@ Questo plugin è il **client Obsidian** dell’ecosistema Tag Ontology e offre m
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | Estensione VS Code / Open VSX per documenti di progetto e vault Obsidian collegati |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | Skill per agenti TOW per Claude Code, Codex e Google Antigravity |
 
-![Demo di Tag Ontology](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Demo di Tag Ontology](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## Funzionalità principali
 
 - **Viste indipendenti 2D, Albero, Mappa mentale, 3D ed Esplora:** Sei modalità interattive in un’unica scheda basate su [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui) — comprimi/espandi i rami dei tag, aggrega il conteggio delle note discendenti, metti a fuoco il tag attivo e fai clic destro su qualsiasi modalità per aprire una scheda di confronto.
 - **Desktop e mobile (iOS / Android):** Funziona subito in modo indipendente dal grafo nativo di Obsidian con panoramica touch, pinch-to-zoom, menu contestuali a pressione prolungata e overlay adattivo. Su desktop puoi anche attivare **Integra nel grafo nativo di Obsidian** se preferisci lavorare nel grafo integrato.
-- **Barra laterale visiva del dizionario e controllo:** Aggiungi, modifica, rinomina o elimina tag (con genitori, figli, tag correlati, alias e sfaccettature) senza modificare alcun file di nota. Esegui **Controllo dizionario** per individuare tag non registrati, inutilizzati, non canonici o ridondanti.
+- **Barra laterale visiva del dizionario e controllo:** Aggiungi, modifica, rinomina o elimina tag (con genitori, figli, tag correlati, alias e sfaccettature) senza modificare le tue note, a meno che tu non scelga di aggiornarle. Esegui **Controllo dizionario** per individuare tag non registrati, inutilizzati, non canonici o ridondanti.
 - **Impostazioni condivise del grafo e colori per profondità:** Un unico pannello con ingranaggio a 3 sezioni (**Filtri**, **Aspetto**, **Forze**, con ripristino `↺` nell’intestazione di ogni sezione) condiviso tra 2D, alberi e 3D, più palette personalizzabili per profondità gerarchica e preset salvati.
-- **11 lingue e privacy nativa:** Interfaccia localizzata dal vivo in 11 lingue; zero richieste di rete, zero telemetria e le tue note Markdown non vengono mai modificate.
+- **11 lingue e privacy nativa:** Interfaccia localizzata dal vivo in 11 lingue; zero richieste di rete, zero telemetria e le tue note Markdown cambiano solo quando lo chiedi tu.
 
 ## Avvio rapido
 

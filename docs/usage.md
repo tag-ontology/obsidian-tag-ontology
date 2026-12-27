@@ -13,7 +13,7 @@ Click the **Open tag ontology** ribbon icon or run **Tag Ontology: Open graph** 
 ### Editing the Dictionary
 
 - **New tag (`+`):** Pick an unregistered tag found in your notes (ordered by note count) or enter a new name, then choose parents, children, and related tags.
-- **Edit tag (pencil):** Edit name, description, aliases, facet, parents, children, and related tags. Renaming a tag never edits note files; case-only changes (`ml` → `ML`) remain linked.
+- **Edit tag (pencil):** Edit name, description, aliases, facet, parents, children, and related tags. Renaming a tag leaves your notes as they are unless you tick the checkbox that updates them too; case-only changes (`ml` → `ML`) remain linked.
 - **Delete:** Previews where children move, which related links change, and which notes keep the tag.
 - **Safe saving:** Edits stay in the form until you press **Save**, with conflict detection against external edits. The dictionary is written one entry per line while preserving LF/CRLF line endings.
 
@@ -69,7 +69,7 @@ Settings are organized into six sections: **General**, **Dictionary**, **Colors*
 
 ## Dictionary File Format
 
-Tag Ontology writes only to the dictionary JSON file (never to your Markdown notes). For the complete JSON schema, validation rules, and CLI contract, see the single source of truth in [`tag-ontology/docs/cli.md`](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md).
+Tag Ontology writes to the dictionary JSON file, and to your Markdown notes only when you [choose to](faq.md#does-tag-ontology-ever-edit-my-markdown-note-files). For the complete JSON schema, validation rules, and CLI contract, see the single source of truth in [`tag-ontology/docs/cli.md`](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md).
 
 > **Obsidian Sync note:** Obsidian Sync does not sync dot-folders other than `.obsidian`. If you use Obsidian Sync, keep your dictionary at a visible path such as `tow/tag-dictionary.json`.
 

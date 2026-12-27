@@ -30,15 +30,15 @@ Dieses Plugin ist der **Obsidian-Client** im Tag-Ontology-Ökosystem und bietet 
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | VS-Code- / Open-VSX-Erweiterung für Projektdokumentation und verknüpfte Obsidian-Vaults |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | TOW-Agenten-Skills für Claude Code, Codex und Google Antigravity |
 
-![Tag Ontology Demo](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Tag Ontology Demo](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## Kernfunktionen
 
 - **Eigenständige 2D-, Baum-, Mindmap-, 3D- & Explorer-Ansichten:** Sechs interaktive Modi in einem Tab auf Basis von [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui) — Tag-Zweige ein- und ausklappen, untergeordnete Notizzahlen aufsummieren, den aktiven Tag fokussieren und per Rechtsklick auf einen Modus einen Vergleichs-Tab öffnen.
 - **Desktop & Mobil (iOS / Android):** Läuft sofort unabhängig von Obsidians Kern-Graph-Ansicht mit Touch-Verschiebung, Pinch-Zoom, Kontextmenüs per langem Drücken und responsivem Overlay. Auf dem Desktop kannst du optional **In den Obsidian-Kern-Graphen integrieren** aktivieren.
-- **Visuelle Wörterbuch-Seitenleiste & Prüfung:** Tags (samt Eltern-, Kind-, verwandten Tags, Aliasen und Facetten) hinzufügen, bearbeiten, umbenennen oder löschen, ohne eine einzige Notizdatei anzufassen. Mit **Wörterbuch prüfen** findest du nicht registrierte, ungenutzte, nicht-kanonische oder redundante Tags.
+- **Visuelle Wörterbuch-Seitenleiste & Prüfung:** Tags (samt Eltern-, Kind-, verwandten Tags, Aliasen und Facetten) hinzufügen, bearbeiten, umbenennen oder löschen, wobei deine Notizen unverändert bleiben, solange du sie nicht ausdrücklich mitaktualisierst. Mit **Wörterbuch prüfen** findest du nicht registrierte, ungenutzte, nicht-kanonische oder redundante Tags.
 - **Gemeinsame Graph-Einstellungen & Tiefenfarben:** Ein gemeinsames Zahnrad-Panel mit drei Bereichen (**Filter**, **Anzeige**, **Kräfte** samt `↺`-Zurücksetzen je Bereich) für 2D, Bäume und 3D sowie anpassbare Hierarchie-Farbpaletten und gespeicherte Presets.
-- **11 Sprachen & Datenschutz ab Werk:** Live-Lokalisierung in 11 Sprachen; keine Netzwerkaufrufe, keine Telemetrie, und deine Markdown-Notizen werden niemals verändert.
+- **11 Sprachen & Datenschutz ab Werk:** Live-Lokalisierung in 11 Sprachen; keine Netzwerkaufrufe, keine Telemetrie, und deine Markdown-Notizen ändern sich nur auf deinen Wunsch.
 
 ## Schnellstart
 

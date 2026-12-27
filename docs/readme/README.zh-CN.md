@@ -30,15 +30,15 @@ Tag Ontology 不对笔记进行分块或重写，而是仅将**知识地图**—
 | [`vscode-tag-ontology`](https://github.com/tag-ontology/vscode-tag-ontology) | VS Code / Open VSX 扩展 — 支持项目文档与关联的 Obsidian 仓库 |
 | [`tag-ontology-wiki`](https://github.com/tag-ontology/tag-ontology-wiki) | 面向 Claude Code、Codex 与 Google Antigravity 的 TOW 智能体技能 |
 
-![Tag Ontology 演示](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.gif)
+![Tag Ontology 演示](https://raw.githubusercontent.com/tag-ontology/obsidian-tag-ontology/main/assets/1.0.0/demo.webp)
 
 ## 核心功能
 
 - **独立 2D、树状图、思维导图、3D 与浏览器视图：** 基于 [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui) 的六种交互模式可在同一标签页内切换，支持折叠/展开标签分支、汇总下级标签笔记数量、高亮聚焦当前标签，以及右键打开对比标签页。
 - **桌面端与移动端（iOS / Android）：** 无需依赖 Obsidian 原生关系图谱即可开箱即用，支持触摸平移、双指缩放、长按上下文菜单与响应式浮层。桌面端如需使用原生视图，也可启用**与 Obsidian 核心图谱集成**选项。
-- **可视化字典侧边栏与字典检查：** 无需修改任何笔记文件即可在侧边栏添加、编辑、重命名或删除标签（包含父级、子级、关联标签、别名和分面）。运行**字典检查**可快速发现未注册、未使用、非规范别名或冗余标签。
+- **可视化字典侧边栏与字典检查：** 在侧边栏添加、编辑、重命名或删除标签（包含父级、子级、关联标签、别名和分面）；除非你选择一并更新，否则笔记保持不变。运行**字典检查**可快速发现未注册、未使用、非规范别名或冗余标签。
 - **统一图谱设置与层级深度配色：** 2D、树状图与 3D 共享一个包含三部分的齿轮设置面板（**筛选**、**外观**、**力度**，每节标题均带 `↺` 重置按钮），并支持自定义层级深度调色板与已保存预设。
-- **11 种语言与本地隐私保护：** 支持 11 种语言实时切换；零网络请求、零遥测，永不修改你的 Markdown 原文笔记。
+- **11 种语言与本地隐私保护：** 支持 11 种语言实时切换；零网络请求、零遥测，只有在你主动选择时才会修改 Markdown 笔记。
 
 ## 快速上手
 

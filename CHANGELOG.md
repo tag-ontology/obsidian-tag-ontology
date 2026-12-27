@@ -4,6 +4,16 @@ All notable changes to **Tag Ontology** for Obsidian are documented in this file
 
 ## Unreleased
 
+## 1.1.2 — 2026-12-28
+
+Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires Obsidian `1.7.2+` (desktop & mobile).
+
+### Fixed
+
+- **Changing a tag in your notes could change other frontmatter:** When you renamed a tag with the "also update notes" option, or replaced an alias in **Dictionary check**, the whole frontmatter was written again. Long numbers and numbers with a leading zero lost digits (`zip: 01234` became `1234`), and spacing changed. Now only the tag itself changes.
+
+[Full changelog](https://github.com/tag-ontology/obsidian-tag-ontology/compare/1.1.1...1.1.2)
+
 ## 1.1.1 — 2026-12-24
 
 Built on `tag-ontology` `0.7.1` and `@tag-ontology/ui` `0.1.5`. Requires Obsidian `1.7.2+` (desktop & mobile).
