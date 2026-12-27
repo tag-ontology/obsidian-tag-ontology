@@ -4,11 +4,12 @@
 
 # Tag Ontology
 
-[![GitHub stars](https://img.shields.io/github/stars/tag-ontology/obsidian-tag-ontology?logo=github)](https://github.com/tag-ontology/obsidian-tag-ontology/stargazers)
-[![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%22tag-ontology%22%5D.downloads&label=downloads&logo=obsidian&color=7C3AED)](https://community.obsidian.md/plugins/tag-ontology)
-[![Latest release](https://img.shields.io/github/v/release/tag-ontology/obsidian-tag-ontology?logo=github)](https://github.com/tag-ontology/obsidian-tag-ontology/releases/latest)
-[![Build](https://github.com/tag-ontology/obsidian-tag-ontology/actions/workflows/release.yml/badge.svg)](https://github.com/tag-ontology/obsidian-tag-ontology/actions/workflows/release.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](../../LICENSE)
+[![Obsidian](https://img.shields.io/github/v/release/tag-ontology/obsidian-tag-ontology?label=Obsidian&color=7C3AED)](https://community.obsidian.md/plugins/tag-ontology)
+[![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%22tag-ontology%22%5D.downloads&label=Obsidian%20downloads&color=7C3AED)](https://community.obsidian.md/plugins/tag-ontology)
+[![Stars](https://img.shields.io/github/stars/tag-ontology/obsidian-tag-ontology?style=flat&label=Stars&color=E3B341)](https://github.com/tag-ontology/obsidian-tag-ontology)
+[![CI](https://img.shields.io/github/actions/workflow/status/tag-ontology/obsidian-tag-ontology/release.yml?label=CI)](https://github.com/tag-ontology/obsidian-tag-ontology/actions/workflows/release.yml)
+[![docs](https://img.shields.io/badge/docs-tag--ontology-8B5CF6)](https://tag-ontology.github.io/docs/obsidian/installation/)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE)
 
 [English](../../README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **Español** | [Français](README.fr.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [Italiano](README.it.md)
 
@@ -52,7 +53,7 @@ Este complemento es el **cliente de Obsidian** para el ecosistema Tag Ontology: 
 | [Guía de uso y funciones (en inglés)](../usage.md) | Edición en la barra lateral, los 6 modos de grafo, panel de ajustes compartido, comandos, opciones y diccionario |
 | [Instalación y actualización (en inglés)](../installation.md) | Complementos de la comunidad, versiones beta con BRAT, instalación manual y solución de problemas |
 | [Guía de desarrollo (en inglés)](../development.md) | Compilación, pruebas, despliegue en bóveda local, emulación móvil y arquitectura |
-| [Filosofía (en inglés)](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md) | Principio central: «Indexa el mapa, no el texto» |
+| [Filosofía (en inglés)](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md) | Principio central: «Un mismo índice para que personas e IA encuentren el libro adecuado, no un fragmento» |
 | [Contrato de CLI y diccionario (en inglés)](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md) | Esquema JSON completo, reglas de validación y referencia de la CLI `tag-ontology` |
 
 ## Soporte y licencia
