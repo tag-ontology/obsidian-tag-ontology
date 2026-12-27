@@ -36,9 +36,9 @@ Ce module est le **client Obsidian** de l’écosystème Tag Ontology : il vous 
 
 - **Vues autonomes 2D, Arbre, Carte mentale, 3D et Explorateur :** Six modes interactifs dans un seul onglet grâce à [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui) — repliez/dépliez les branches d’étiquettes, cumulez le nombre de notes descendantes, mettez en avant l’étiquette active et faites un clic droit sur un mode pour ouvrir un onglet comparatif.
 - **Ordinateur et mobile (iOS / Android) :** Fonctionne immédiatement indépendamment de la vue graphique native d’Obsidian, avec panoramique tactile, zoom par pincement, menus contextuels par appui long et superposition adaptative. Sur ordinateur, vous pouvez activer **Intégrer au graphe natif d’Obsidian** si vous préférez travailler dans le graphe intégré.
-- **Barre latérale visuelle et vérification :** Ajoutez, modifiez, renommez ou supprimez des étiquettes (avec parents, enfants, liens associés, alias et facettes) sans éditer aucune note. Lancez **Vérifier le dictionnaire** pour repérer les étiquettes non enregistrées, inutilisées, non canoniques ou redondantes.
+- **Barre latérale visuelle et vérification :** Ajoutez, modifiez, renommez ou supprimez des étiquettes (avec parents, enfants, liens associés, alias et facettes) sans modifier vos notes, sauf si vous choisissez de les mettre à jour aussi. Lancez **Vérifier le dictionnaire** pour repérer les étiquettes non enregistrées, inutilisées, non canoniques ou redondantes.
 - **Réglages partagés et couleurs par profondeur :** Un seul panneau à 3 sections (**Filtres**, **Afficher**, **Forces**, avec réinitialisation `↺` par en-tête de section) partagé entre la 2D, les arbres et la 3D, ainsi que des palettes de profondeur personnalisables et des préréglages enregistrés.
-- **11 langues et confidentialité native :** Interface traduite en direct dans 11 langues ; aucun appel réseau, aucune télémétrie, et vos notes Markdown ne sont jamais modifiées.
+- **11 langues et confidentialité native :** Interface traduite en direct dans 11 langues ; aucun appel réseau, aucune télémétrie, et vos notes Markdown ne changent qu’à votre demande.
 
 ## Démarrage rapide
 

@@ -36,9 +36,9 @@ Este plugin é o **cliente Obsidian** do ecossistema Tag Ontology, trazendo edi�
 
 - **Visualizações independentes em 2D, Árvore, Mapa mental, 3D e Explorador:** Seis modos interativos em uma única aba com [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui) — recolha ou expanda ramos de tags, some a contagem de notas descendentes, foque na tag ativa e clique com o botão direito em qualquer modo para abrir uma aba de comparação.
 - **Desktop e celular (iOS / Android):** Funciona de imediato de forma independente da visualização de grafo nativa do Obsidian, com arraste por toque, zoom por pinça, menus de contexto por toque longo e sobreposição responsiva. No desktop, você também pode ativar **Integrar ao grafo nativo do Obsidian** se preferir o grafo integrado.
-- **Barra lateral visual do dicionário e verificação:** Adicione, edite, renomeie ou exclua tags (com tags pai, filhas, relacionadas, aliases e facetas) sem editar nenhum arquivo de nota. Execute **Verificar dicionário** para identificar tags não registradas, sem uso, não canônicas ou redundantes.
+- **Barra lateral visual do dicionário e verificação:** Adicione, edite, renomeie ou exclua tags (com tags pai, filhas, relacionadas, aliases e facetas) sem alterar suas notas, a menos que você escolha atualizá-las também. Execute **Verificar dicionário** para identificar tags não registradas, sem uso, não canônicas ou redundantes.
 - **Configurações compartilhadas de grafo e cores por profundidade:** Um painel único de engrenagem com 3 seções (**Filtros**, **Tela**, **Forças**, com botões `↺` para redefinir cada seção) compartilhado entre 2D, árvores e 3D, além de paletas personalizáveis por profundidade da hierarquia e predefinições salvas.
-- **11 idiomas e privacidade por padrão:** Interface localizada ao vivo em 11 idiomas; zero chamadas de rede, zero telemetria, e suas notas Markdown nunca são modificadas.
+- **11 idiomas e privacidade por padrão:** Interface localizada ao vivo em 11 idiomas; zero chamadas de rede, zero telemetria, e suas notas Markdown só mudam quando você pede.
 
 ## Início rápido
 
