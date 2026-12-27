@@ -117,8 +117,8 @@ After deploying:
    Reload app without saving
    ```
    *(Or toggle the plugin off and on under **Settings → Community plugins**)*
-2. In the Graph view settings (gear icon), verify that **Filters → Tags** is enabled.
-3. Verify changes in both the core 2D Graph view and the 3D view.
+2. Run `Tag Ontology: Open graph` and check the change in the modes it affects (2D, trees, mind map, 3D, explorer).
+3. If the change touches the core Graph view integration, turn on **Integrate with Obsidian core graph**, enable **Filters → Tags** in the core graph's settings, and check it there too.
 
 ---
 
