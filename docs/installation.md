@@ -6,9 +6,8 @@ This guide covers how to install and update **Tag Ontology** across all supporte
 
 ## Prerequisites
 
-- **Obsidian**: Desktop version 1.14.0 or higher.
-- **Core Graph View**: Must be enabled (**Settings → Core plugins → Graph view**).
-- **Graph Filter**: In Graph settings (gear icon), ensure **Filters → Tags** is toggled **ON** so tag nodes are rendered.
+- **Obsidian**: Version 1.7.2 or higher, on desktop or mobile (iOS and Android).
+- **Nothing else to turn on**: Tag Ontology has its own graph view. Obsidian's core Graph view is needed only if you turn on **Integrate with Obsidian core graph** (desktop).
 
 ---
 
@@ -151,21 +150,18 @@ tag-ontology --version
 
 ## Post-Installation Verification
 
-1. **Open the Ontology View**:
-   - Click the ribbon icon (book icon) on the left sidebar, or
+1. **Open the graph**:
+   - Click the **Open tag ontology** ribbon icon (book icon) on the left sidebar, or
    - Press `Cmd/Ctrl+P` and execute `Tag Ontology: Open graph`.
-2. **Enable Tags in Graph Settings**:
-   - In the Graph view, click the **Gear** icon to open Graph settings.
-   - Under **Filters**, verify that **Tags** is turned **ON**.
-3. **Verify Tag Dictionary Tab**:
-   - A **Tag dictionary** panel appears in your left sidebar, displaying root tags, note counts, search, and validation tools.
+2. **Check the Tag dictionary tab**:
+   - A **Tag dictionary** panel appears in the sidebar, displaying root tags, note counts, search, and validation tools.
 
 ---
 
 ## Troubleshooting
 
-- **Tag hierarchy is not showing in Graph view**:
-  - Check that **Filters → Tags** is enabled in Obsidian's Graph settings.
+- **Tag hierarchy is not showing**:
+  - Open the plugin's own graph with `Tag Ontology: Open graph`. Obsidian's core Graph view shows the hierarchy only when **Integrate with Obsidian core graph** is on, with **Filters → Tags** enabled in its settings.
   - Without a chosen path, the plugin checks `tow/tag-dictionary.json`, then `.tow/tag-dictionary.json`, then `Tag-Dictionary.json`. New installs create the dictionary in `tow/`; existing `Tag-Dictionary.json` files and `.tow/` dictionaries from TOW 0.5.0–0.5.1 remain supported. If none exists, create your first tags using the **+** button in the sidebar panel.
 - **Plugin does not appear in Community plugins after manual install**:
   - Ensure the files are placed directly in `.obsidian/plugins/tag-ontology/`, not inside a nested subfolder.
