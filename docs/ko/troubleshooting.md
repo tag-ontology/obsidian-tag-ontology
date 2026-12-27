@@ -12,7 +12,7 @@
 - **원인:** v1.0부터 Tag Ontology는 Obsidian의 기본 Graph 뷰를 수정하는 대신 기본적으로 자체 독립 그래프 뷰를 엽니다.
 - **해결:**
   - 독립 2D, 트리, 마인드맵, 3D 및 탐색기 뷰(데스크톱 및 모바일)를 사용하려면 **Tag Ontology 열기**(리본 아이콘) 또는 **`Tag Ontology: 그래프 열기`** 명령어를 사용하세요.
-  - 데스크톱에서 Obsidian 기본 Graph 뷰 위에 덧씌워 쓰고 싶다면 **설정 → Tag Ontology → 추가 보기 → Obsidian 기본 그래프와 연동**를 활성화하고, **Graph settings → Filters → Tags**가 **ON**으로 켜져 있는지 확인하세요.
+  - 데스크톱에서 Obsidian 기본 Graph 뷰 위에 덧씌워 쓰고 싶다면 **설정 → Tag Ontology → 추가 보기 → Obsidian 기본 그래프와 연동**을 활성화하고, **Graph settings → Filters → Tags**가 **ON**으로 켜져 있는지 확인하세요.
 
 ## 사전 로드 실패 (손상된 JSON 또는 검증 오류)
 
