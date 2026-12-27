@@ -7,9 +7,9 @@ Not unless you ask it to. Creating, renaming, reparenting, or deleting tags in t
 You can choose to change a tag in your notes in two places:
 
 - **Renaming a tag:** a checkbox, off by default, also updates the notes that use the tag.
-- **Dictionary check:** the pencil next to an alias replaces it in your notes with the dictionary name, after you confirm.
+- **Dictionary check:** the replace button next to an alias replaces it in your notes with the dictionary name, after you confirm.
 
-Both change the frontmatter `tags` and inline `#tag`s. When a frontmatter tag changes, the spacing and line breaks of the rest of that frontmatter may change too; its values stay the same.
+Both change the frontmatter `tags` and inline `#tag`s. Nothing else in the notes changes.
 
 ## What happens to my notes if I rename or delete a tag in the dictionary?
 
