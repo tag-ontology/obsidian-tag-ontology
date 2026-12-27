@@ -2,11 +2,18 @@
 
 ## Does Tag Ontology ever edit my Markdown note files?
 
-Never. Creating, renaming, reparenting, or deleting tags in the sidebar updates **only** the dictionary JSON file (`tow/tag-dictionary.json`). Your Markdown notes and frontmatter are never modified.
+Not unless you ask it to. Creating, renaming, reparenting, or deleting tags in the sidebar updates the dictionary JSON file (`tow/tag-dictionary.json`).
+
+You can choose to change a tag in your notes in two places:
+
+- **Renaming a tag:** a checkbox, off by default, also updates the notes that use the tag.
+- **Dictionary check:** the replace button next to an alias replaces it in your notes with the dictionary name, after you confirm.
+
+Both change the frontmatter `tags` and inline `#tag`s. Nothing else in the notes changes.
 
 ## What happens to my notes if I rename or delete a tag in the dictionary?
 
-- **Renaming:** Updates dictionary relationships (`broader`, `related`, aliases) without editing notes. Case-only renames (`ml` → `ML`) stay linked automatically.
+- **Renaming:** Updates dictionary relationships (`broader`, `related`, aliases). Notes change only if you tick the checkbox described above. Case-only renames (`ml` → `ML`) stay linked automatically.
 - **Deleting:** Before confirming, Tag Ontology previews where child tags will move, which related links change, and which notes still carry that tag.
 
 ## Why does Tag Ontology default to `tow/tag-dictionary.json` instead of `.tow/`?

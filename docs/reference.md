@@ -39,7 +39,7 @@ Settings are organized under six sections in **Settings → Tag Ontology**:
 
 ## Dictionary Discovery & Sync Rules
 
-Tag Ontology writes only to the dictionary JSON file and never edits Markdown notes.
+Tag Ontology writes to the dictionary JSON file. It edits Markdown notes only when you [choose to](faq.md#does-tag-ontology-ever-edit-my-markdown-note-files).
 
 1. `tow/tag-dictionary.json` *(recommended for Obsidian Sync—dot-folders other than `.obsidian` are not synced by Obsidian Sync)*
 2. `.tow/tag-dictionary.json`

@@ -36,9 +36,9 @@ Este complemento es el **cliente de Obsidian** para el ecosistema Tag Ontology: 
 
 - **Vistas independientes 2D, Árbol, Mapa mental, 3D y Explorador:** Seis modos interactivos en una sola pestaña impulsados por [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui): contrae o expande ramas de etiquetas, acumula el recuento de notas descendientes, enfoca la etiqueta activa y haz clic derecho en cualquier modo para abrir una pestaña de comparación.
 - **Escritorio y móvil (iOS / Android):** Funciona de inmediato de forma independiente a la vista de grafo nativa de Obsidian, con desplazamiento táctil, zoom con pellizco, menús contextuales por pulsación larga y una capa superpuesta adaptable. En escritorio también puedes activar **Integrar con el grafo principal de Obsidian** si prefieres trabajar en el grafo integrado.
-- **Barra lateral visual del diccionario y comprobación:** Añade, edita, renombra o elimina etiquetas (con padres, hijos, etiquetas relacionadas, alias y facetas) sin modificar ningún archivo de nota. Ejecuta **Revisar diccionario** para detectar etiquetas no registradas, sin usar, no canónicas o redundantes.
+- **Barra lateral visual del diccionario y comprobación:** Añade, edita, renombra o elimina etiquetas (con padres, hijos, etiquetas relacionadas, alias y facetas) sin modificar tus notas, salvo que elijas actualizarlas también. Ejecuta **Revisar diccionario** para detectar etiquetas no registradas, sin usar, no canónicas o redundantes.
 - **Configuración compartida del grafo y colores por profundidad:** Un único panel de engranaje en 3 secciones (**Filtros**, **Mostrar**, **Fuerzas**, con botones `↺` de restablecimiento por sección) compartido entre 2D, árboles y 3D, además de paletas personalizables por nivel de jerarquía y preajustes guardados.
-- **11 idiomas y privacidad por diseño:** Interfaz localizada en vivo en 11 idiomas; cero peticiones de red, cero telemetría y tus notas Markdown nunca se modifican.
+- **11 idiomas y privacidad por diseño:** Interfaz localizada en vivo en 11 idiomas; cero peticiones de red, cero telemetría y tus notas Markdown solo cambian cuando tú lo pides.
 
 ## Inicio rápido
 

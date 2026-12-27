@@ -13,7 +13,7 @@
 ### 사전 편집
 
 - **New tag (`+`):** 노트에서 발견된 미등록 태그(노트 수 순으로 정렬)를 선택하거나 새 이름을 입력한 뒤 상위(parents), 하위(children), 연관(related) 태그를 지정합니다.
-- **Edit tag (연필 아이콘):** 이름, 설명, 별칭, facet, 상위, 하위, 연관 태그를 수정합니다. 태그 이름을 변경해도 노트 파일은 절대 수정되지 않으며, 대소문자만 바꾼 경우(`ml` → `ML`) 연결이 그대로 유지됩니다.
+- **Edit tag (연필 아이콘):** 이름, 설명, 별칭, facet, 상위, 하위, 연관 태그를 수정합니다. 태그 이름을 변경해도 노트까지 바꾸는 체크박스를 켜지 않는 한 노트는 그대로이며, 대소문자만 바꾼 경우(`ml` → `ML`) 연결이 그대로 유지됩니다.
 - **Delete:** 삭제 전에 하위 태그가 어디로 이동하는지, 어떤 연관 링크가 바뀌는지, 어떤 노트에 해당 태그가 그대로 남는지 미리 보여 줍니다.
 - **안전한 저장:** 편집 내용은 **Save**를 누를 때까지 폼에 유지되며, 외부 변경에 대한 충돌 감지 기능이 동작합니다. 사전은 기존 LF/CRLF 줄바꿈 형식을 유지하면서 항목당 한 줄씩 기록됩니다.
 
@@ -69,7 +69,7 @@
 
 ## 사전 파일 형식
 
-Tag Ontology는 사전 JSON 파일에만 쓰기 작업을 수행하며 Markdown 노트는 절대 수정하지 않습니다. 전체 JSON 스키마, 검증 규칙, CLI 규격은 단일 기준 문서인 [`tag-ontology/docs/cli.md`](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md)를 참고하세요.
+Tag Ontology는 사전 JSON 파일에 기록하고, Markdown 노트는 [직접 선택할 때만](faq.md#tag-ontology가-markdown-노트-파일을-수정하기도-하나요) 수정합니다. 전체 JSON 스키마, 검증 규칙, CLI 규격은 단일 기준 문서인 [`tag-ontology/docs/cli.md`](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md)를 참고하세요.
 
 > **Obsidian Sync 참고:** Obsidian Sync는 `.obsidian` 이외의 점(.)으로 시작하는 숨김 폴더를 동기화하지 않습니다. Obsidian Sync를 사용한다면 `tow/tag-dictionary.json`처럼 보이는 경로에 사전을 보관하세요.
 

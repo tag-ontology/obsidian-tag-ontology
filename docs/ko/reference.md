@@ -39,7 +39,7 @@
 
 ## 사전 탐색 및 동기화 규칙
 
-Tag Ontology는 사전 JSON 파일에만 기록하며 Markdown 노트는 절대 편집하지 않습니다.
+Tag Ontology는 사전 JSON 파일에 기록합니다. Markdown 노트는 [직접 선택할 때만](faq.md#tag-ontology가-markdown-노트-파일을-수정하기도-하나요) 편집합니다.
 
 1. `tow/tag-dictionary.json` *(Obsidian Sync 사용 시 권장 — Obsidian Sync는 `.obsidian` 외의 점(.) 폴더를 동기화하지 않습니다)*
 2. `.tow/tag-dictionary.json`
