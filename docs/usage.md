@@ -56,13 +56,14 @@ All six modes share one graph tab; right-click any mode button to open a separat
 
 ## Plugin Settings
 
-Settings are organized into six sections: **General**, **Dictionary**, **Colors**, **Sidebar**, **Focus**, and **Additional views**.
+Settings are organized into seven sections: **General**, **Dictionary**, **Colors**, **Sidebar**, **Focus**, **Graph**, and **Additional views**.
 
 - **General → Language:** Follow Obsidian's language automatically or select one of 11 languages (`en`, `ko`, `ja`, `zh-CN`, `zh-TW`, `es`, `fr`, `de`, `pt-BR`, `ru`, `it`) with live refresh.
 - **Dictionary → Dictionary path & Kebab-case names:** Auto-discovers `tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, then `Tag-Dictionary.json`, or uses a custom `.json` path. Optional kebab-case validation matches TOW conventions.
 - **Colors → Color mode & Palettes:** Choose Obsidian default, Single color, or **Hierarchy depth** (longest root-to-tag path). Edit level colors, switch built-in presets, or save named snapshots under **My palettes** from settings or the bottom-left depth legend.
 - **Sidebar → Tag lists:** Display tags as wrapped chips or one per line.
 - **Focus:** Highlight the selected tag and its neighbors, descendants, and/or notes while fading the rest.
+- **Graph → Tag size mode, Tag size basis & Scale note size by links:** Choose what makes a tag node larger, and whether note nodes grow with their links. The same settings are in the graph's gear panel.
 - **Additional views:**
   - **Integrate with Obsidian core graph** *(desktop only, off by default)*: Opt in to layer Tag Ontology onto Obsidian's built-in Graph view instead of the standalone 2D view.
   - **Enable vertical tree / horizontal tree / 3D view (beta) / ontology explorer (beta):** Toggle individual mode buttons and commands.

@@ -26,14 +26,14 @@
 ## 1. 커뮤니티 플러그인 (권장)
 
 ### 설치
-1. Obsidian에서 **Settings → Community plugins**를 엽니다.
+1. Obsidian에서 **설정 → 커뮤니티 플러그인**를 엽니다.
 2. 안내가 표시되면 **Restricted mode**를 끕니다.
 3. **Browse**를 클릭하고 **Tag Ontology**를 검색합니다.
 4. **Install**을 클릭한 뒤 **Enable**을 클릭합니다.
 5. 또는 디렉터리 페이지에서 바로 열 수 있습니다: [Tag Ontology on Obsidian Community Plugins](https://community.obsidian.md/plugins/tag-ontology).
 
 ### 업데이트
-1. **Settings → Community plugins**를 엽니다.
+1. **설정 → 커뮤니티 플러그인**를 엽니다.
 2. **Check for updates**를 클릭합니다.
 3. 업데이트가 있으면 **Update all**을 클릭하거나 **Tag Ontology** 옆의 **Update**를 클릭합니다.
 4. 안내가 표시되면 Obsidian을 다시 로드하거나 앱을 재시작합니다.
@@ -83,7 +83,7 @@
    ```
    *(참고: `.obsidian`은 macOS와 Linux에서 숨김 디렉터리입니다. 숨김 폴더를 보려면 macOS에서는 `Cmd+Shift+.`, Linux에서는 `Ctrl+H`를 누르세요.)*
 4. `main.js`, `manifest.json`, `styles.css` 파일을 해당 디렉터리에 복사합니다.
-5. Obsidian에서 **Settings → Community plugins**로 이동해 **Reload plugins** 버튼을 클릭하고 **Tag Ontology**를 켭니다.
+5. Obsidian에서 **설정 → 커뮤니티 플러그인**로 이동해 **Reload plugins** 버튼을 클릭하고 **Tag Ontology**를 켭니다.
 
 ### 업데이트
 1. [Releases](https://github.com/tag-ontology/obsidian-tag-ontology/releases)에서 새 릴리스 파일(`main.js`, `manifest.json`, `styles.css`)을 다운로드합니다.
@@ -92,7 +92,7 @@
    ```text
    Reload app without saving
    ```
-   *(또는 **Settings → Community plugins**에서 **Tag Ontology**를 껐다가 다시 켭니다.)*
+   *(또는 **설정 → 커뮤니티 플러그인**에서 **Tag Ontology**를 껐다가 다시 켭니다.)*
 
 ---
 
@@ -152,16 +152,16 @@ tag-ontology --version
 
 1. **그래프 열기**:
    - 왼쪽 사이드바의 **Tag Ontology 열기** 리본 아이콘(책 아이콘)을 클릭하거나,
-   - `Cmd/Ctrl+P`를 눌러 `Tag Ontology: Open graph`를 실행합니다.
+   - `Cmd/Ctrl+P`를 눌러 `Tag Ontology: 그래프 열기`를 실행합니다.
 2. **태그 사전 탭 확인**:
-   - 사이드바에 **Tag dictionary** 패널이 나타나며 루트 태그, 노트 수, 검색, 검증 도구를 확인할 수 있습니다.
+   - 사이드바에 **태그 사전** 패널이 나타나며 루트 태그, 노트 수, 검색, 검증 도구를 확인할 수 있습니다.
 
 ---
 
 ## 문제 해결
 
 - **태그 계층이 표시되지 않음**:
-  - `Tag Ontology: Open graph`로 플러그인의 자체 그래프를 여세요. Obsidian 코어 그래프 뷰에는 **Obsidian 기본 그래프와 연동**을 켰을 때만 계층이 표시되며, 그래프 설정의 **Filters → Tags**도 켜져 있어야 합니다.
+  - `Tag Ontology: 그래프 열기`로 플러그인의 자체 그래프를 여세요. Obsidian 코어 그래프 뷰에는 **Obsidian 기본 그래프와 연동**을 켰을 때만 계층이 표시되며, 그래프 설정의 **Filters → Tags**도 켜져 있어야 합니다.
   - 경로를 따로 지정하지 않으면 플러그인은 `tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, `Tag-Dictionary.json` 순서로 탐색합니다. 새로 설치하면 `tow/` 아래에 사전을 생성하며, 기존의 `Tag-Dictionary.json` 파일과 TOW 0.5.0–0.5.1의 `.tow/` 사전도 계속 지원합니다. 사전 파일이 없다면 사이드바 패널의 **+** 버튼으로 첫 태그를 만들어 보세요.
 - **수동 설치 후 커뮤니티 플러그인 목록에 플러그인이 나타나지 않음**:
   - 파일들이 중첩된 하위 폴더가 아니라 `.obsidian/plugins/tag-ontology/` 바로 아래에 놓여 있는지 확인하세요.
