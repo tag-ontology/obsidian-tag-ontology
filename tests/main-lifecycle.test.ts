@@ -1672,3 +1672,72 @@ test('display-only setting changes redraw views without reloading the dictionary
   assert.equal(t.reads(), readsAfterStartup + 2, 'resetDictionaryPath reloads dictionary');
   assert.deepEqual(t.plugin.model!.roots, ['root']);
 });
+
+test('writeEmpty and saveChange reject invalid dictionary paths including case-variant configDir and .git', async () => {
+  const t = await setup();
+  t.ready(); await settle();
+  const base = { root: { description: '', broader: [] } };
+  for (const bad of ['.OBSIDIAN/app.json', '.GIT/config.json']) {
+    t.plugin.settings.dictionaryPath = bad;
+    t.plugin.settings.dictionaryPathExplicit = true;
+    const saved = await t.plugin.saveChange({ kind: 'add', draft: { name: 'a', description: '', aliases: [], parents: [], children: [], related: [] } }, base);
+    assert.equal(saved, false, `saveChange must reject ${bad}`);
+    assert.equal(t.vault.adapterWrites.length, 0);
+    assert.equal(t.vault.writes.length, 0);
+    const created = await t.plugin.createDictionary();
+    assert.equal(created, false, `createDictionary must reject ${bad}`);
+  }
+});
+
+test('concurrent loadModel calls never let a stale read overwrite a newer result', async () => {
+  const t = await setup();
+  const firstRead = deferred<string>();
+  const secondRead = deferred<string>();
+  let call = 0;
+  t.vault.cachedRead = () => (++call === 1 ? firstRead.promise : secondRead.promise);
+  const p1 = t.plugin.loadModel();
+  const p2 = t.plugin.loadModel();
+  secondRead.resolve(JSON.stringify({ newer: { description: '', broader: [] } }));
+  await p2;
+  firstRead.resolve(JSON.stringify({ older: { description: '', broader: [] } }));
+  await p1;
+  assert.deepEqual(t.plugin.model!.roots, ['newer']);
+});
+
+test('hidden-path saveChange calls serialize without poisoning the write queue on failure', async () => {
+  const t = await setup();
+  const initial = { root: { description: '', broader: [] } };
+  t.vault.existing.add('.tow');
+  t.vault.existing.add('.tow/tag-dictionary.json');
+  t.vault.files.set('.tow/tag-dictionary.json', serialize(initial));
+  t.plugin.settings.dictionaryPath = '.tow/tag-dictionary.json';
+  t.plugin.settings.dictionaryPathExplicit = true;
+  await t.plugin.loadModel();
+
+  const readGate = deferred<void>();
+  let first = true;
+  const origRead = t.vault.adapter.read;
+  t.vault.adapter.read = async (path: string) => {
+    if (first) { first = false; await readGate.promise; throw new Error('boom'); }
+    return origRead(path);
+  };
+  const p1 = t.plugin.saveChange({ kind: 'add', draft: { name: 'a', description: '', aliases: [], parents: [], children: [], related: [] } }, initial);
+  const p2 = t.plugin.saveChange({ kind: 'add', draft: { name: 'b', description: '', aliases: [], parents: [], children: [], related: [] } }, initial);
+  readGate.resolve();
+  assert.equal(await p1, false);
+  assert.equal(await p2, true);
+  assert.ok(t.vault.files.get('.tow/tag-dictionary.json')!.includes('"b"'));
+});
+
+test('buildModel skips rebuilding Ontology when raw dictionary and note tags are unchanged', async () => {
+  const t = await setup();
+  t.ready(); await settle();
+  const firstModel = t.plugin.model;
+  t.metadataCache.getFileCache = () => ({ tags: ['#root'] });
+  (t.vault as { getMarkdownFiles: () => unknown[] }).getMarkdownFiles = () => [{ path: 'A.md' }];
+  (t.plugin as unknown as { buildModel(): Ontology }).buildModel();
+  const withTagsModel = t.plugin.model;
+  assert.notEqual(withTagsModel, firstModel);
+  (t.plugin as unknown as { buildModel(): Ontology }).buildModel();
+  assert.equal(t.plugin.model, withTagsModel, 'unchanged tags reuse the existing Ontology instance');
+});

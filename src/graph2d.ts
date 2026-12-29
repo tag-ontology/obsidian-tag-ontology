@@ -1,33 +1,30 @@
-import { Component, ItemView, Notice, Platform, setIcon, setTooltip, type WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, Notice, Platform, setTooltip, type WorkspaceLeaf } from 'obsidian';
 import type { ContextMenuItem, SharedGraphSettingsPatch, SharedGraphState, SharedGraphStatePatch } from '@tag-ontology/ui/adapter';
 import { GraphControls, GraphLegend } from '@tag-ontology/ui/controls';
 import { ForceGraph2DCanvas } from '@tag-ontology/ui/graph2d';
 import {
   buildMindMapData,
   computeMindMapBright,
+  fitInsets as computeFitInsets,
   mindmapAncestorsToExpand,
   t,
+  tPlural,
   type FitInsets,
   type GraphNode2D,
   type MindMapData as SharedMindMapData,
-  type StringMessageKey,
+  type NativeData,
 } from 'tag-ontology/view';
-import { graphModeBar, modeEnabled, type GraphMode } from './graph-modes.ts';
+import { GRAPH_TOGGLES, graphModeBar, modeEnabled, overlayIconButton, type GraphMode, type ToggleKey } from './graph-modes.ts';
 import { ExplorerCanvas } from './explorer.ts';
 import { Graph3DCanvas } from './graph3d.ts';
 import type TagOntologyPlugin from './main.ts';
 import { MindMap } from './mindmap.ts';
 import type { LinkedGraph } from './native.ts';
 import { applySettingsPatch, applyStatePatch, sharedGraphState } from './controls3d.ts';
-import { createObsidianGraphAdapter } from './ui-adapter.ts';
+import { createObsidianGraphAdapter, syncObsidianLegendTooltips } from './ui-adapter.ts';
 
 export const VIEW_GRAPH = 'tag-ontology-graph';
 
-type ToggleKey = 'showNotes' | 'showRelated';
-const TOGGLES: readonly [ToggleKey, string, StringMessageKey][] = [
-  ['showNotes', 'file-text', 'graph.toggle.notes'],
-  ['showRelated', 'link', 'graph.toggle.related'],
-];
 const MOBILE_EXPAND_WARN_LIMIT = 400;
 
 const is2DMode = (mode: GraphMode): boolean =>
@@ -45,6 +42,10 @@ export class Graph2DView extends ItemView {
     this.canvas = this.addChild(new StandaloneGraphCanvas(this.contentEl, this.owner, this.leaf));
     this.canvas.open();
     await Promise.resolve();
+  }
+
+  onResize(): void {
+    this.canvas?.onResize();
   }
 
   onClose(): Promise<void> {
@@ -69,9 +70,11 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
   private legend?: GraphLegend;
   private mindmap?: MindMap;
   private mindmapRoot?: string;
-  private mindmapExpanded: string[] = [];
+  private mindmapExpandedList: string[] = [];
   private mindmapAnchor?: string;
   private mindmapData?: SharedMindMapData;
+  private mindmapMoved = false;
+  private mindmapCenteredTag?: string;
 
   private overlay?: HTMLElement;
   private toolsEl?: HTMLElement;
@@ -88,7 +91,11 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
   private last2dChoice: 'force' | 'tree' | 'tree-horizontal' | 'mindmap';
   private canvases = new Map<'3d' | 'explorer', { root: HTMLElement; graph: Graph3DCanvas | ExplorerCanvas; ready: Promise<void> }>();
   private closed = false;
-  private lastModelRef?: unknown;
+  private lastDictionaryPath?: string;
+  private base?: NativeData;
+  private baseKey?: string;
+  private pendingDraw?: string;
+  private pendingRecolor = false;
 
   constructor(
     private readonly contentEl: HTMLElement,
@@ -132,61 +139,66 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     const status = (this.statusEl = overlay.createDiv('tag-ontology-status'));
     status.setAttribute('role', 'status');
 
-    this.iconButton(actions, 'chevrons-down-up', () => t('graph.collapseAll'), () => {
+    overlayIconButton(actions, 'chevrons-down-up', () => t('graph.collapseAll'), () => {
       if (this.mode === 'mindmap') {
-        this.mindmapExpanded = [];
+        this.mindmapExpandedList = [];
         this.mindmap?.requestFit();
         this.draw('mindmap-collapse');
+        this.owner.native.syncNav?.();
         return;
       }
       this.owner.native.collapseAll(this.leaf);
-    }, 'top');
-    this.iconButton(actions, 'chevrons-up-down', () => t('graph.expandAll'), () => {
+    }, this.labels, 'top');
+    overlayIconButton(actions, 'chevrons-up-down', () => t('graph.expandAll'), () => {
       if (this.mode === 'mindmap') {
         if (!this.owner.model || !this.mindmapRoot) return;
-        this.mindmapExpanded = [this.mindmapRoot, ...this.owner.model.descendants(this.mindmapRoot)];
+        this.mindmapExpandedList = [this.mindmapRoot, ...this.owner.model.descendants(this.mindmapRoot)];
         this.mindmap?.requestFit();
         this.draw('mindmap-expand');
+        this.owner.native.syncNav?.();
         return;
       }
       if (Platform?.isMobile && this.owner.model && this.owner.model.entries.size > MOBILE_EXPAND_WARN_LIMIT) {
         new Notice(t('graph.statusCounts', {
-          visible: this.owner.model.entries.size,
+          visible: this.owner.model.placed.size,
           total: this.owner.model.placed.size,
-          notes: '',
-          roots: '',
-        }).trim());
+          notes: tPlural('sidebar.suggestionNotes', this.owner.loadMetrics.noteCount),
+          roots: tPlural('graph.countRoots', this.owner.model.roots.length),
+        }));
       }
       this.owner.native.expandAll(this.leaf);
-    }, 'top');
-    this.iconButton(actions, 'scan', () => t('graph.fit'), () => {
+    }, this.labels, 'top');
+    overlayIconButton(actions, 'scan', () => t('graph.fit'), () => {
       this.fit();
-    }, 'top');
-    this.iconButton(recenter, 'locate-fixed', () => t('graph.centerSelected'), () => {
+    }, this.labels, 'top');
+    overlayIconButton(recenter, 'locate-fixed', () => t('graph.centerSelected'), () => {
       const selected = this.owner.native.selectedTag;
       if (selected) this.focusOn(selected);
-    }, 'top');
+    }, this.labels, 'top');
 
-    const changeRoot = (this.changeRootBtn = this.iconButton(actions, 'home', () => t('graph.changeStartTag'), () => {
+    const changeRoot = (this.changeRootBtn = overlayIconButton(actions, 'home', () => t('graph.changeStartTag'), () => {
       this.mindmapRoot = undefined;
-      this.mindmapExpanded = [];
+      this.mindmapExpandedList = [];
+      this.mindmapMoved = false;
+      this.mindmapCenteredTag = undefined;
       this.draw('mindmap-root');
-    }, 'top'));
+      this.owner.native.syncNav?.();
+    }, this.labels, 'top'));
     changeRoot.addClass('tag-ontology-after-divider');
     changeRoot.hidden = true;
 
-    for (const [key, icon] of TOGGLES) {
-      const button = this.iconButton(tools, icon, undefined, () => {
+    for (const [key, icon] of GRAPH_TOGGLES) {
+      const button = overlayIconButton(tools, icon, undefined, () => {
         if (key === 'showNotes' && this.mode !== 'force') return;
         this.owner.native.toggleFilter(key);
-      });
+      }, this.labels);
       button.addClass('tag-ontology-toggle');
       this.toggles[key] = button;
     }
     tools.createDiv('tag-ontology-separator');
-    this.iconButton(tools, 'book-open-check', () => t('graph.dictionaryCheck'), () => {
+    overlayIconButton(tools, 'book-open-check', () => t('graph.dictionaryCheck'), () => {
       this.owner.native.checkDictionary();
-    });
+    }, this.labels);
     tools.createDiv('tag-ontology-separator');
     this.syncModes = graphModeBar(tools, this.owner, this.leaf);
 
@@ -194,7 +206,7 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       choosePalette: key => { void this.owner.choosePalette(key); },
       setColor: (depth, color) => { void this.owner.setPaletteColor(depth, color); },
       savePalette: () => { this.owner.promptSavePalette(); },
-    });
+    }, { useAdapterMenu: true });
 
     this.controls = new GraphControls(root, this.adapter, {
       onPatch: patch => { this.applyControlPatch(patch); },
@@ -202,8 +214,33 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     }, { showVaultFilters: true });
 
     this.registerEvent(this.owner.app.workspace.on('css-change', () => { this.refreshTheme(); }));
+    if (typeof MutationObserver === 'function' && (typeof document === 'undefined' || root.doc !== document)) {
+      const accentWatch = new MutationObserver(() => { this.refreshTheme(); });
+      accentWatch.observe(root.doc.body, { attributes: true, attributeFilter: ['style'] });
+      this.register(() => accentWatch.disconnect());
+    }
     this.owner.native.link(this);
     this.draw('initial');
+  }
+
+  onResize(): void {
+    if (this.mode === '3d' || this.mode === 'explorer') {
+      this.canvases.get(this.mode)?.graph.onResize?.();
+      return;
+    }
+    this.flushPending();
+  }
+
+  flushPending(): void {
+    if (!this.isVisible()) return;
+    if (this.pendingDraw) {
+      const operation = this.pendingDraw;
+      this.pendingDraw = undefined;
+      this.pendingRecolor = false;
+      this.draw(operation);
+      return;
+    }
+    if (this.pendingRecolor) this.refreshTheme();
   }
 
   onunload(): void {
@@ -222,6 +259,11 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     this.legend = undefined;
     this.graph2d?.destroy();
     this.graph2d = undefined;
+    this.base = undefined;
+    this.baseKey = undefined;
+    this.pendingDraw = undefined;
+    this.pendingRecolor = false;
+    this.lastDictionaryPath = undefined;
     this.contentEl.removeClass('tag-ontology-standalone');
     this.contentEl.removeClass('has-embedded-graph');
     this.contentEl.removeClass('is-mindmap');
@@ -229,6 +271,23 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
 
   currentMode(): GraphMode {
     return this.mode;
+  }
+
+  isMindMap(): boolean {
+    return this.mode === 'mindmap';
+  }
+
+  mindmapExpanded(): readonly string[] {
+    return this.mindmapExpandedList;
+  }
+
+  toggleMindMapExpanded(tag: string): void {
+    this.mindmapAnchor = this.mindmapData?.resolved?.idOf.get(tag);
+    this.mindmapExpandedList = this.mindmapExpandedList.includes(tag)
+      ? this.mindmapExpandedList.filter(item => item !== tag)
+      : [...this.mindmapExpandedList, tag];
+    this.draw('mindmap-toggle');
+    this.owner.native.syncNav?.();
   }
 
   isVisible(): boolean {
@@ -240,7 +299,10 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     const mode: GraphMode = target === '2d' ? this.last2dChoice : target;
     if (!modeEnabled(this.owner.settings, mode)) return;
     // Entering the mind map frames it again, as in VS Code; the view left behind may be far off or the tree may have changed.
-    if (mode === 'mindmap' && this.mode !== 'mindmap') this.mindmap?.requestFit();
+    if (mode === 'mindmap' && this.mode !== 'mindmap') {
+      this.mindmapMoved = false;
+      this.mindmap?.requestFit();
+    }
     this.mode = mode;
     if (mode !== '3d' && mode !== 'explorer') {
       this.last2dChoice = mode;
@@ -248,6 +310,7 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       void this.owner.saveState();
       this.showMode();
       this.draw('layout');
+      this.owner.native.syncNav?.();
       return;
     }
 
@@ -273,7 +336,10 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       if (this.mode === mode) this.mode = this.last2dChoice;
       new Notice(t('notice.openGraphFailed', { error: String(error) }));
     }
-    if (!this.closed) this.showMode();
+    if (!this.closed) {
+      this.showMode();
+      this.owner.native.syncNav?.();
+    }
   }
 
   draw(operation: string): void {
@@ -295,9 +361,21 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
 
     const model = this.owner.model;
     this.legend?.render(settings);
+    if (this.legendEl) syncObsidianLegendTooltips(this.legendEl);
     this.controls?.sync(this.buildSharedState());
     this.controls?.syncSettings(settings);
     this.syncToolbar();
+
+    if (this.mode === '3d' || this.mode === 'explorer') {
+      return;
+    }
+
+    if (!this.isVisible()) {
+      this.pendingDraw = this.pendingDraw === 'refresh' || operation === 'refresh' ? 'refresh' : operation;
+      return;
+    }
+    this.pendingDraw = undefined;
+    this.pendingRecolor = false;
 
     if (!model) {
       this.statusEl?.setText(this.owner.error ?? t('sidebar.notFoundTitle'));
@@ -305,25 +383,28 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       return;
     }
 
-    const resetData = this.lastModelRef !== undefined && this.lastModelRef !== model && operation === 'refresh';
-    this.lastModelRef = model;
+    const dictionaryPath = this.owner.dictionaryPath;
+    const resetData = this.lastDictionaryPath !== undefined && this.lastDictionaryPath !== dictionaryPath;
+    this.lastDictionaryPath = dictionaryPath;
 
-    if (this.mode === '3d' || this.mode === 'explorer') {
-      return;
+    const filters = settings.filters3d;
+    const baseKey = `${filters.attachments}:${filters.existingOnly}`;
+    if (resetData || operation === 'refresh' || !this.base || this.baseKey !== baseKey) {
+      this.baseKey = baseKey;
+      this.base = this.owner.graphData({
+        attachments: filters.attachments,
+        existingOnly: filters.existingOnly,
+      });
     }
 
     if (this.mode === 'mindmap') {
-      this.drawMindMap();
+      this.drawMindMap(this.base);
       return;
     }
 
-    const base = this.owner.graphData({
-      attachments: settings.filters3d.attachments,
-      existingOnly: settings.filters3d.existingOnly,
-    });
     this.graph2d?.update({
       model,
-      base,
+      base: this.base,
       settings,
       state: this.buildSharedState(),
       selectedTag: this.owner.native.selectedTag ?? null,
@@ -354,7 +435,9 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
 
   has(tag: string): boolean {
     if (is2DMode(this.mode)) return this.graph2d?.hasTag(tag) ?? false;
-    if (this.mode === 'mindmap') return Boolean(this.mindmapData?.resolved?.range.has(tag));
+    if (this.mode === 'mindmap') {
+      return Boolean(this.mindmapRoot ? this.mindmapData?.resolved?.range.has(tag) : this.owner.model?.placed.has(tag));
+    }
     return false;
   }
 
@@ -366,13 +449,16 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       return;
     }
     if (this.mode === 'mindmap' && this.owner.model && this.mindmapRoot && this.mindmapData?.resolved?.range.has(tag)) {
-      const expanded = mindmapAncestorsToExpand(this.owner.model, this.mindmapExpanded, this.mindmapRoot, tag);
-      if (expanded.length !== this.mindmapExpanded.length) {
-        this.mindmapExpanded = expanded;
+      this.mindmapCenteredTag = tag;
+      this.mindmapMoved = false;
+      const expanded = mindmapAncestorsToExpand(this.owner.model, this.mindmapExpandedList, this.mindmapRoot, tag);
+      if (expanded.length !== this.mindmapExpandedList.length) {
+        this.mindmapExpandedList = expanded;
         this.draw('mindmap-reveal');
       }
       const id = this.mindmapData?.resolved?.idOf.get(tag);
       if (id) this.mindmap?.focusOn(id);
+      this.syncRecenter();
     }
   }
 
@@ -382,14 +468,20 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       this.graph2d?.fit();
       this.syncRecenter();
     } else if (this.mode === 'mindmap') {
+      this.mindmapMoved = true;
+      this.mindmapCenteredTag = undefined;
       this.mindmap?.fit();
-    } else if (this.mode === '3d' || this.mode === 'explorer') {
-      this.canvases.get(this.mode)?.graph.fit?.();
+      this.syncRecenter();
     }
   }
 
   refreshTheme(): void {
     if (this.closed) return;
+    if (!this.isVisible()) {
+      this.pendingRecolor = true;
+      return;
+    }
+    this.pendingRecolor = false;
     this.graph2d?.refreshTheme();
   }
 
@@ -398,15 +490,15 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     for (const update of this.labels) update();
     this.syncToolbar();
     this.legend?.render(this.owner.settings);
+    if (this.legendEl) syncObsidianLegendTooltips(this.legendEl);
     this.controls?.refreshLocale();
     this.mindmap?.refreshLocale();
-    for (const entry of this.canvases.values()) entry.graph.refreshLocale();
     this.draw('locale');
   }
 
   renamed(from: string, to: string): void {
     if (this.mindmapRoot === from) this.mindmapRoot = to;
-    this.mindmapExpanded = [...new Set(this.mindmapExpanded.map(item => (item === from ? to : item)))];
+    this.mindmapExpandedList = [...new Set(this.mindmapExpandedList.map(item => (item === from ? to : item)))];
   }
 
   private showMode(): void {
@@ -414,7 +506,7 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     this.contentEl.toggleClass('has-embedded-graph', embedded);
     this.contentEl.toggleClass('is-mindmap', this.mode === 'mindmap');
     if (this.overlay) this.overlay.hidden = embedded;
-    this.controls?.setHidden(embedded || this.mode === 'mindmap');
+    this.controls?.setHidden(embedded);
     this.graph2d?.setVisible(is2DMode(this.mode));
     if (this.mindmap) this.mindmap.el.hidden = this.mode !== 'mindmap';
     if (this.changeRootBtn) this.changeRootBtn.hidden = this.mode !== 'mindmap' || !this.mindmapRoot;
@@ -425,23 +517,21 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     this.syncModes();
   }
 
-  private drawMindMap(): void {
+  private drawMindMap(base: NativeData): void {
     const model = this.owner.model;
     if (!model) return;
     if (this.mindmapRoot && !model.placed.has(this.mindmapRoot)) {
       this.mindmapRoot = undefined;
-      this.mindmapExpanded = [];
+      this.mindmapExpandedList = [];
+      this.mindmapMoved = false;
+      this.mindmapCenteredTag = undefined;
     }
-    const base = this.owner.graphData({
-      attachments: this.owner.settings.filters3d.attachments,
-      existingOnly: this.owner.settings.filters3d.existingOnly,
-    });
     const data = buildMindMapData({
       model,
       base,
       settings: this.owner.settings,
       root: this.mindmapRoot,
-      expanded: this.mindmapExpanded,
+      expanded: this.mindmapExpandedList,
       showRelated: this.owner.settings.showRelated,
       selectedTag: this.owner.native.selectedTag ?? null,
       filters: { search: this.owner.settings.filters3d.search, orphans: this.owner.settings.filters3d.orphans },
@@ -461,23 +551,26 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       this.mindmap = new MindMap(
         this.contentEl,
         tag => { this.owner.native.clickTag(tag, false, this.leaf); },
-        tag => {
-          this.mindmapAnchor = this.mindmapData?.resolved?.idOf.get(tag);
-          this.mindmapExpanded = this.mindmapExpanded.includes(tag)
-            ? this.mindmapExpanded.filter(item => item !== tag)
-            : [...this.mindmapExpanded, tag];
-          this.draw('mindmap-toggle');
-        },
+        tag => { this.toggleMindMapExpanded(tag); },
         {
           app: this.owner.app,
-          suggest: query => (this.owner.model?.suggest(query) ?? []).filter(item => this.owner.model?.placed.has(item.tag)),
+          suggest: query => (this.owner.model?.suggest(query, 20) ?? []).filter(item => this.owner.model?.placed.has(item.tag)).slice(0, 10),
           choose: tag => {
             if (!tag || !this.owner.model?.placed.has(tag)) return;
             this.mindmapRoot = tag;
-            this.mindmapExpanded = [];
+            this.mindmapExpandedList = [];
+            this.mindmapMoved = false;
+            this.mindmapCenteredTag = undefined;
             this.draw('mindmap-root');
+            this.owner.native.syncNav?.();
           },
           color: tag => (this.owner.settings.customColors ? this.owner.tagColor(tag) : undefined),
+          onMove: () => {
+            if (this.mode === 'mindmap' && !this.mindmapMoved) {
+              this.mindmapMoved = true;
+              this.syncRecenter();
+            }
+          },
         },
       );
       if (this.overlay) this.contentEl.insertBefore(this.mindmap.el, this.overlay);
@@ -506,7 +599,11 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     const changes = applyStatePatch(this.owner.settings, patch);
     this.owner.saveStateSoon();
     this.draw('settings');
-    for (const change of changes) this.owner.native.sync3d(this, change);
+    const canonical = changes.includes('reset') ? 'reset'
+      : changes.includes('filters') ? 'filters'
+      : changes.includes('forces') ? 'forces'
+      : changes[0];
+    if (canonical) this.owner.native.sync3d(this, canonical);
   }
 
   private async applySettingsPatch(patch: SharedGraphSettingsPatch): Promise<void> {
@@ -551,7 +648,7 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
 
   private syncToolbar(): void {
     const s = this.owner.settings;
-    for (const [key, , nameKey] of TOGGLES) {
+    for (const [key, , nameKey] of GRAPH_TOGGLES) {
       const button = this.toggles[key];
       if (!button) continue;
       const disabled = key === 'showNotes' && this.mode !== 'force';
@@ -569,35 +666,22 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
       this.recenterEl.hidden = !(this.graph2d?.canRecenter(this.owner.native.selectedTag ?? null) ?? false);
       return;
     }
+    if (this.mode === 'mindmap') {
+      const tag = this.owner.native.selectedTag;
+      const visible = Boolean(tag && this.mindmapRoot && this.mindmapData?.resolved?.visible.has(tag));
+      this.recenterEl.hidden = !visible || (!this.mindmapMoved && this.mindmapCenteredTag === tag);
+      return;
+    }
     this.recenterEl.hidden = true;
   }
 
   private fitInsets(): FitInsets {
-    const compact = this.overlay?.classList.contains('is-compact') ?? false;
-    const left = compact && this.legendEl?.hidden ? 48 : 92;
-    const right = 88;
-    const top = compact ? (this.toolsEl?.offsetHeight || 34) + 36 : 52;
-    const statusH = this.statusEl?.offsetHeight || 18;
-    const actionsH = this.actionsEl?.offsetHeight || 46;
-    const bottom = 12 + statusH + 12 + actionsH + 34;
-    return { top, right, bottom, left };
-  }
-
-  private iconButton(
-    parent: HTMLElement,
-    icon: string,
-    label: (() => string) | undefined,
-    action: () => void,
-    placement: 'right' | 'top' = 'right',
-  ): HTMLElement {
-    const button = parent.createEl('button', { cls: 'clickable-icon tag-ontology-icon', attr: { type: 'button' } });
-    setIcon(button, icon);
-    if (label) {
-      const sync = () => { setTooltip(button, label(), { placement }); };
-      sync();
-      this.labels.push(sync);
-    }
-    button.addEventListener('click', action);
-    return button;
+    return computeFitInsets({
+      compact: this.overlay?.classList.contains('is-compact') ?? false,
+      legendHidden: Boolean(this.legendEl?.hidden),
+      toolsHeight: this.toolsEl?.offsetHeight || 0,
+      statusHeight: this.statusEl?.offsetHeight || 0,
+      actionsHeight: this.actionsEl?.offsetHeight || 0,
+    });
   }
 }

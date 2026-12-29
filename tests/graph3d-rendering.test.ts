@@ -136,6 +136,11 @@ async function loadGraph3D() {
     destroy() { calls.panelDestroyed++; }
   }
 
+  class FakeGraphLegend {
+    render() {}
+    destroy() {}
+  }
+
   const theme: view.GraphThemeColors = {
     note: '#b8b8b8',
     tag: '#55c26a',
@@ -156,12 +161,21 @@ async function loadGraph3D() {
       setTooltip(el: FakeEl, label: string) { el.attrs['aria-label'] = label; },
     }
       : specifier === '@tag-ontology/ui/graph3d' ? { ForceGraph3DCanvas: FakeForceGraph3DCanvas }
-      : specifier === '@tag-ontology/ui/controls' ? { GraphControls: FakeGraphControls }
+      : specifier === '@tag-ontology/ui/controls' ? { GraphControls: FakeGraphControls, GraphLegend: FakeGraphLegend }
       : specifier === '@tag-ontology/ui/adapter' ? { readDefaultGraphTheme: () => ({ colors: theme, font: 'sans-serif' }) }
-      : specifier === './ui-adapter.ts' ? { createObsidianGraphAdapter: () => ({ readTheme: () => ({ colors: theme, font: 'Inter' }) }) }
+      : specifier === './ui-adapter.ts' ? { createObsidianGraphAdapter: () => ({ readTheme: () => ({ colors: theme, font: 'Inter' }) }), syncObsidianLegendTooltips() {} }
       : specifier === './controls3d.ts' ? { ...controls3d }
-      : specifier === './graph-modes.ts' ? { graphModeBar: () => () => {} }
-      : specifier === './legend.ts' ? { renderDepthLegend: () => () => {} }
+      : specifier === './graph-modes.ts' ? {
+          GRAPH_TOGGLES: [['showNotes', 'file-text', 'graph.toggle.notes'], ['showRelated', 'link', 'graph.toggle.related']],
+          graphModeBar: () => () => {},
+          overlayIconButton(parent: FakeEl, icon: string, label: (() => string) | undefined, action: () => void, labels: (() => void)[]) {
+            const btn = parent.createEl('button', { cls: 'clickable-icon tag-ontology-icon' });
+            btn.attrs.icon = icon;
+            if (label) { const sync = () => { btn.attrs['aria-label'] = label(); }; sync(); labels.push(sync); }
+            btn.addEventListener('click', action);
+            return btn;
+          },
+        }
       : specifier === 'tag-ontology/view' ? { ...view }
       : {};
     return new SyntheticModule(Object.keys(exports), function () {
@@ -173,6 +187,9 @@ async function loadGraph3D() {
   const Graph3DCanvas = (module.namespace as unknown as {
     Graph3DCanvas: new(root: FakeEl, owner: object, leaf: object) => {
       open(): Promise<void>;
+      onResize(): void;
+      flushPending(): void;
+      refreshTheme(): void;
       setVisible(v: boolean): void;
       draw(op: string): void;
       paint(): void;
@@ -298,4 +315,52 @@ test('Graph3DCanvas defers hidden draw, sync3d, and recolor until visible, and u
   canvas.refreshLocale();
   assert.equal(calls.localeRefreshes, 1);
   assert.equal(calls.panelLocaleRefreshes, 1);
+});
+
+test('Graph3DCanvas flushes on onResize, deduplicates multi-change resets, and syncs reweight2d/repaint2d', async () => {
+  const { Graph3DCanvas, calls } = await loadGraph3D();
+  const model = new Ontology({ root: { description: '', broader: [] } }, []);
+  let shown = true;
+  const root = fakeEl(() => shown);
+  const synced: controls3d.Sync3dChange[] = [];
+  let reweights = 0;
+  let repaints = 0;
+  const owner = {
+    model,
+    settings: { ...settings.DEFAULT_SETTINGS },
+    saveStateSoon() {},
+    graphData() { return { nodes: {} }; },
+    app: { workspace: { on: () => {} } },
+    native: {
+      selectedTag: 'root',
+      link() {}, unlink() {}, collapseAll() {}, expandAll() {}, toggleFilter() {}, checkDictionary() {},
+      clickTag() {}, openNote() {},
+      sync3d(_src: unknown, change: controls3d.Sync3dChange) { synced.push(change); },
+      reweight2d() { reweights++; },
+      repaint2d() { repaints++; },
+    },
+  };
+
+  const canvas = new Graph3DCanvas(root, owner, {});
+  canvas.setVisible(true);
+  await canvas.open();
+  assert.equal(calls.updates.length, 1);
+
+  // Forces reset returns ['dragTension', 'forces'] — must draw once and forward once.
+  calls.panelCallbacks!.onPatch({ forces: { ...settings.DEFAULT_SETTINGS.forces3d, dragTension: true } });
+  assert.equal(calls.updates.length, 2, 'forces reset produces a single draw');
+  assert.deepEqual(synced, ['forces'], 'forces reset forwards a single canonical forces event');
+
+  // Settings patches sync open core-graph 2D sessions.
+  calls.panelCallbacks!.onSettingsPatch({ tagSizeMode: 'cumulative', focusMode: 'neighbors' });
+  assert.equal(reweights, 1);
+  assert.equal(repaints, 1);
+
+  // onResize flushes pending work queued while hidden.
+  shown = false;
+  canvas.draw('settings');
+  assert.equal(calls.updates.length, 3);
+  shown = true;
+  canvas.onResize();
+  assert.equal(calls.updates.length, 4);
 });

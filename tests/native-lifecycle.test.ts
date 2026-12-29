@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
-import { transform } from 'esbuild';
+import { build, transform } from 'esbuild';
 import { Ontology } from 'tag-ontology';
 import * as view from 'tag-ontology/view';
 import * as palettes from '../src/palettes.ts';
@@ -12,21 +12,56 @@ import type { NativeData } from 'tag-ontology/view';
 import * as coreModule from 'tag-ontology';
 import { apply, type Change, type RawDictionary, type Usage } from 'tag-ontology';
 
+type FakeDoc = { body: Element; defaultView: { getComputedStyle(): { rowGap: string } }; createElement(tag: string): Element };
 class Element {
-  tag = ''; children: Element[] = []; text = ''; hidden = false; open = false; value = ''; removed = false; attrs: Record<string, string> = {}; classes = new Set<string>();
+  tag = ''; children: Element[] = []; parentElement?: Element; text = ''; hidden = false; open = false; value = ''; removed = false; attrs: Record<string, string> = {}; classes = new Set<string>();
   events = new Map<string, (event?: unknown) => void>();
-  css: Record<string, string> = {}; disabled = false; checked = false; shown = true; isShown() { return this.shown; }
+  css: Record<string, string> = {}; style: { setProperty(k: string, v: string): void };
+  classList: {
+    add: (...names: string[]) => void;
+    remove: (...names: string[]) => void;
+    toggle: (name: string, on?: boolean) => boolean;
+    contains: (name: string) => boolean;
+  };
+  ownerDocument: FakeDoc;
+  disabled = false; checked = false; shown = true; isShown() { return this.shown; }
   scrollTop = 0; isConnected?: boolean; devicePixelRatio?: number;
   // The window the element is in, like Obsidian's Node.win.
   win?: Element;
+  constructor(doc?: FakeDoc) {
+    const fallbackDoc: FakeDoc = doc ?? {
+      body: this,
+      defaultView: { getComputedStyle: () => ({ rowGap: '0' }) },
+      createElement: (tag: string): Element => { const el = new Element(fallbackDoc); el.tag = tag; return el; },
+    };
+    this.ownerDocument = fallbackDoc;
+    this.style = { setProperty: (k: string, v: string) => { this.css[k] = v; } };
+    this.classList = {
+      add: (...names: string[]) => { for (const n of names) if (n) this.classes.add(n); },
+      remove: (...names: string[]) => { for (const n of names) this.classes.delete(n); },
+      toggle: (name: string, on?: boolean) => { const next = on ?? !this.classes.has(name); if (next) this.classes.add(name); else this.classes.delete(name); return next; },
+      contains: (name: string) => this.classes.has(name),
+    };
+  }
+  get className() { return [...this.classes].join(' '); }
+  set className(cls: string) { this.classes.clear(); for (const c of cls.split(/\s+/)) if (c) this.classes.add(c); }
+  get textContent() { return this.text; }
+  set textContent(v: string) { this.text = v ?? ''; }
+  get firstChild(): Element | null { return this.children[0] ?? null; }
+  appendChild(child: Element) { child.parentElement = this; this.children.push(child); return child; }
+  removeChild(child: Element) { this.children = this.children.filter(c => c !== child); child.parentElement = undefined; return child; }
   setText(text: string) { this.text = text; } focused = false; focus() { this.focused = true; }
   setCssProps(props: Record<string, string>) { Object.assign(this.css, props); }
   getBoundingClientRect() { return { left: 10, bottom: 20, width: 30 }; }
-  querySelectorAll() { return []; } querySelector() { return null; }
+  querySelectorAll(selector: string) {
+    const names = selector.split(',').map(part => part.trim().replace(/^\./, ''));
+    return this.all().slice(1).filter(el => names.some(name => el.classes.has(name)));
+  }
+  querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
   createDiv(options?: string | { text?: string; cls?: string }) { return this.createEl('div', typeof options === 'string' ? { cls: options } : options); }
   createSpan(options?: { text?: string; cls?: string }) { return this.createEl('span', options); }
   createEl(tag: string, options?: { text?: string; cls?: string; attr?: Record<string, string> }) {
-    const child = new Element(); child.tag = tag; child.text = options?.text ?? ''; this.children.push(child);
+    const child = new Element(this.ownerDocument); child.tag = tag; child.text = options?.text ?? ''; child.parentElement = this; this.children.push(child);
     for (const cls of options?.cls?.split(' ') ?? []) if (cls) child.classes.add(cls);
     Object.assign(child.attrs, options?.attr ?? {});
     return child;
@@ -34,7 +69,9 @@ class Element {
   // Every listener for an event runs, as in the DOM.
   addEventListener(event: string, fn: (event?: unknown) => void) { const prev = this.events.get(event); this.events.set(event, prev ? e => { prev(e); fn(e); } : fn); }
   removeEventListener(event: string) { this.events.delete(event); }
-  setAttribute(name: string, value: string) { this.attrs[name] = value; } removeAttribute(name: string) { delete this.attrs[name]; }
+  setAttribute(name: string, value: string) { this.attrs[name] = value; }
+  getAttribute(name: string): string | null { return this.attrs[name] ?? null; }
+  removeAttribute(name: string) { delete this.attrs[name]; }
   contains(el: unknown) { return this.all().includes(el as Element); }
   addClass(cls: string) { this.classes.add(cls); } removeClass(cls: string) { this.classes.delete(cls); }
   toggleClass(cls: string, on: boolean) { if (on) this.classes.add(cls); else this.classes.delete(cls); }
@@ -42,12 +79,12 @@ class Element {
   all(): Element[] { return [this, ...this.children.flatMap(c => c.all())]; }
 }
 class File {}
-type Controller = { readonly savedExpanded: string[]; attach(): void; refresh(redraw?: boolean): void; redraw2d(operation?: string): void; reweight2d(): void; repaint2d(): void; refreshLocale(): void; recolor(): void; renderPanel(): void; destroy(): void; mount(el: Element): void; unmount(el?: Element): void;
+type Controller = { readonly savedExpanded: string[]; attach(): void; refresh(redraw?: boolean): void; reweight2d(): void; repaint2d(): void; refreshLocale(): void; recolor(): void; renderPanel(): void; destroy(): void; mount(el: Element): void; unmount(el?: Element): void;
   graphMode(leaf: object): string; switchMode(leaf: object, mode: string): Promise<void>; activate(leaf: object | null): void;
   link(view: LinkedGraph): void; unlink(view: LinkedGraph): void; clickTag(tag: string, double: boolean, leaf?: object): void; expandAll(): void; collapseAll(): void;
-  showNote(path: string): void; showGroup(tag: string, source?: ExplorerPanel): void; noteRenamed(from: string, to: string): void; explorer?: ExplorerPanel };
+  showNote(path: string): void; showGroup(tag: string, source?: ExplorerPanel): void; noteRenamed(from: string, to: string): void; syncNav(): void; explorer?: ExplorerPanel };
 interface ExplorerPanel { groupNotes(tag: string): { path: string; mtime: number }[] | undefined; takeOut(tag: string, paths: string[]): void }
-interface LinkedGraph { draw(operation: string): void; paint(): void; has(tag: string): boolean; focusOn(tag: string): void; renamed?(from: string, to: string): void }
+interface LinkedGraph { isVisible?(): boolean; draw(operation: string): void; paint(): void; has(tag: string): boolean; focusOn(tag: string): void; renamed?(from: string, to: string): void; isMindMap?(): boolean; mindmapExpanded?(): readonly string[]; toggleMindMapExpanded?(tag: string): void }
 // Stands in for the 3D view: it records what the sidebar state asks of it.
 const linkedGraph = (has: (tag: string) => boolean = () => false) => {
   const calls: string[] = [];
@@ -145,7 +182,7 @@ async function setup(settings: Partial<Settings> = {}, sendOnUpdate = true, firs
     clock += ms; const due = [...frames.values()]; frames.clear(); for (const frame of due) frame();
     for (const [id, timer] of [...timers]) if (timer.at <= clock) { timers.delete(id); timer.fn(); }
   };
-  const suggests: { input: Element; source: (query: string) => { tag: string }[]; onChoose: (tag: string) => void }[] = [];
+  const suggests: { input: Element; source: (query: string) => { tag: string }[]; onChoose: (tag: string) => void; closed: number }[] = [];
   const errors: unknown[][] = [];
   const context = createContext({
     performance: { now: () => clock }, devicePixelRatio: 1, structuredClone, console: { error: (...args: unknown[]) => errors.push(args) },
@@ -153,27 +190,53 @@ async function setup(settings: Partial<Settings> = {}, sendOnUpdate = true, firs
       setTimeout: (fn: () => void, ms: number) => { timers.set(++frameId, { at: clock + ms, fn }); return frameId; }, clearTimeout: (id?: number) => { if (id !== undefined) timers.delete(id); } },
     document: { visibilityState: 'visible' }, createEl: () => ({ getContext: () => ({ fillRect() {} }) }),
   });
+  const legendBundle = await build({
+    entryPoints: [new URL('../node_modules/@tag-ontology/ui/src/controls/legend.ts', import.meta.url).pathname],
+    bundle: true, write: false, format: 'esm', target: 'es2022', external: ['tag-ontology/view'],
+  });
+  const viewSynth = new SyntheticModule(Object.keys({ ...view, treePositions: () => new Map() }), function () {
+    const exports: Record<string, unknown> = { ...view, treePositions: (tags: string[], _edges: unknown, _horizontal: boolean, outside: string[] = []) => { if (layoutFails > 0) { layoutFails--; throw new Error('layout failed'); } layoutOutside.push(outside); return inRow([...tags, ...outside]); } };
+    for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
+  }, { context });
+  const legendModule = new SourceTextModule(legendBundle.outputFiles[0]!.text, { context });
+  const obsidianExports: Record<string, unknown> = {
+    ItemView: class {},
+    Notice: class { constructor(message: string) { notices.push(message); } },
+    Platform: { isMobile: false },
+    TFile: File,
+    Modal,
+    Menu,
+    setIcon: (el: Element, id: string) => { el.attrs.icon = id; },
+    setTooltip: (el: Element, text: string, opts?: { placement?: string }) => { el.attrs.tooltip = el.attrs['aria-label'] = text; if (opts?.placement) el.attrs['data-tooltip-position'] = opts.placement; },
+  };
+  const obsidianSynth = new SyntheticModule(Object.keys(obsidianExports), function () {
+    for (const [key, value] of Object.entries(obsidianExports)) this.setExport(key, value);
+  }, { context });
+  const makeSynth = (exports: Record<string, unknown>) => new SyntheticModule(Object.keys(exports), function () {
+    for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
+  }, { context });
+  const cache = new Map<string, SourceTextModule | SyntheticModule>([
+    ['obsidian', obsidianSynth],
+    ['tag-ontology/view', viewSynth],
+    ['tag-ontology', makeSynth({ ...coreModule })],
+    ['@tag-ontology/ui/controls', legendModule],
+    ['@tag-ontology/ui/adapter', makeSynth({ readDefaultGraphTheme: () => ({}) })],
+    ['./mindmap.ts', makeSynth({ MindMap: TestMindMap })],
+    ['./graph3d.ts', makeSynth({ Graph3DCanvas: Canvas })],
+    ['./explorer.ts', makeSynth({ ExplorerCanvas: Canvas })],
+    ['./palettes.ts', makeSynth({ ...palettes })],
+    ['./search.ts', makeSynth({ TagSuggest: class { record: { input: Element; source: (query: string) => { tag: string }[]; onChoose: (tag: string) => void; closed: number }; constructor(_app: unknown, input: Element, source: (query: string) => { tag: string }[], onChoose: (tag: string) => void) { this.record = { input, source, onChoose, closed: 0 }; suggests.push(this.record); } close() { this.record.closed++; } } })],
+  ]);
+  const loadSrc = async (specifier: string): Promise<SourceTextModule | SyntheticModule> => {
+    if (cache.has(specifier)) return cache.get(specifier)!;
+    const src = await transform(readFileSync(new URL('../src/' + specifier.slice(2), import.meta.url), 'utf8'), { loader: 'ts', target: 'es2022', format: 'esm' });
+    const mod = new SourceTextModule(src.code, { context });
+    cache.set(specifier, mod);
+    return mod;
+  };
   const code = await transform(readFileSync(new URL('../src/native.ts', import.meta.url), 'utf8'), { loader: 'ts', target: 'es2022', format: 'esm' });
   const module = new SourceTextModule(code.code, { context });
-  await module.link(async specifier => {
-    if (specifier === './legend.ts' || specifier === './graph-modes.ts') {
-      const code = await transform(readFileSync(new URL('../src/' + specifier.slice(2), import.meta.url), 'utf8'), { loader: 'ts', target: 'es2022', format: 'esm' });
-      return new SourceTextModule(code.code, { context });
-    }
-    const exports: Record<string, unknown> = specifier === 'obsidian' ? { ItemView: class {}, Notice: class { constructor(message: string) { notices.push(message); } }, TFile: File, Modal, Menu,
-        setIcon: (el: Element, id: string) => { el.attrs.icon = id; }, setTooltip: (el: Element, text: string, opts?: { placement?: string }) => { el.attrs.tooltip = el.attrs['aria-label'] = text; if (opts?.placement) el.attrs['data-tooltip-position'] = opts.placement; } }
-      : specifier === './mindmap.ts' ? { MindMap: TestMindMap }
-      : specifier === './graph3d.ts' ? { Graph3DCanvas: Canvas }
-      : specifier === './explorer.ts' ? { ExplorerCanvas: Canvas }
-      : specifier === './palettes.ts' ? { ...palettes }
-      : specifier === 'tag-ontology/view' ? { ...view, treePositions: (tags: string[], _edges: unknown, _horizontal: boolean, outside: string[] = []) => { if (layoutFails > 0) { layoutFails--; throw new Error('layout failed'); } layoutOutside.push(outside); return inRow([...tags, ...outside]); } }
-      : specifier === './search.ts' ? { TagSuggest: class { constructor(_app: unknown, input: Element, source: (query: string) => { tag: string }[], onChoose: (tag: string) => void) { suggests.push({ input, source, onChoose }); } } }
-      : specifier === 'tag-ontology' ? { ...coreModule }
-      : {};
-    return new SyntheticModule(Object.keys(exports), function () {
-      for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
-    }, { context });
-  });
+  await module.link(loadSrc);
   await module.evaluate();
   const NativeGraphs = (module.namespace as { NativeGraphs: new(owner: object) => Controller }).NativeGraphs;
   const forwarded: NativeData[] = [], engineClicks: unknown[][] = [];
@@ -2891,4 +2954,118 @@ test('core graph attachment is skipped when integrateCoreGraph is false and deta
   t.owner.settings.integrateCoreGraph = false;
   t.controller.attach();
   assert.equal(t.contentEl.classes.has('tag-ontology-native'), false);
+});
+
+test('rewriteNotes partial failure still finalizes save(), TagSuggest closes on redraw/unmount, standalone mindmap syncs expand button, and NFC filters match', async () => {
+  const t = await setup({ integrateCoreGraph: false });
+  const nfdNote = '카페'.normalize('NFD') + '.md';
+  const nfcQuery = '카페'.normalize('NFC');
+  const noteA = new File(), noteB = new File();
+  const files: Record<string, File> = { 'A.md': noteA, 'B.md': noteB };
+  t.owner.model = new Ontology(raw, [{ path: 'A.md', tags: ['ml'] }, { path: 'B.md', tags: ['ml'] }]);
+  t.owner.raw = structuredClone(raw);
+  const savedChanges: Change[] = [];
+  t.owner.saveChange = async (change: Change) => { savedChanges.push(change); return true; };
+  t.owner.reload = async () => {};
+  const processed: string[] = [];
+  const app = t.owner.app as unknown as { vault: { getAbstractFileByPath(p: string): File | null; process(f: File, fn: (text: string) => string): Promise<string> } };
+  app.vault.getAbstractFileByPath = p => files[p] ?? null;
+  app.vault.process = async (f, fn) => {
+    if (f === noteA) throw new Error('disk locked');
+    processed.push('B.md');
+    return fn('#ml');
+  };
+
+  // Standalone MindMap expand button sync & toggle.
+  let expandedState: string[] = [];
+  const standaloneMM: LinkedGraph = {
+    isVisible: () => true,
+    draw() {}, paint() {}, has: () => true, focusOn() {},
+    isMindMap: () => true,
+    mindmapExpanded: () => expandedState,
+    toggleMindMapExpanded(tag: string) {
+      expandedState = expandedState.includes(tag) ? expandedState.filter(x => x !== tag) : [...expandedState, tag];
+    },
+  };
+  t.controller.link(standaloneMM);
+  t.controller.clickTag('ml', false);
+  const expandBtn = t.sidebar.all().find(el => el.classes.has('tag-ontology-expand'))!;
+  assert.equal(expandBtn.attrs.icon, 'circle-small');
+  expandBtn.events.get('click')?.();
+  assert.deepEqual(expandedState, ['ml']);
+  assert.equal(expandBtn.attrs.icon, 'waypoints');
+
+  // Edit tag -> rename with updateNotes, where noteA throws.
+  const editBtn = t.sidebar.all().find(el => el.attrs['aria-label'] === 'Edit tag')!;
+  editBtn.events.get('click')?.();
+  const nameInput = t.sidebar.all().find(el => el.attrs['aria-label'] === 'Name')!;
+  nameInput.value = 'machine-learning';
+  nameInput.events.get('input')?.();
+  const updateToggle = t.sidebar.all().find(el => el.classes.has('tag-ontology-check-row'))!.children[0]!;
+  updateToggle.checked = true;
+  updateToggle.events.get('change')?.();
+  t.click('Save');
+  await settle();
+  assert.equal(savedChanges.length, 1);
+  assert.deepEqual(processed, ['B.md'], 'continues rewriting remaining notes after one fails');
+  assert.ok(t.notices.some(n => n.includes('A.md')), 'reports failed note path');
+  assert.equal(t.sidebar.all().some(el => el.classes.has('tag-ontology-form')), false, 'closes edit form after dictionary save');
+
+  // TagSuggest instances close on unmount.
+  const openBeforeUnmount = t.suggests.filter(s => s.closed === 0).length;
+  assert.ok(openBeforeUnmount >= 1);
+  t.controller.unmount(t.sidebar);
+  assert.equal(t.suggests.filter(s => s.closed === 0).length, 0);
+
+  // NFC filtering in groupView.
+  t.controller.mount(t.sidebar);
+  t.controller.showGroup('ml', { groupNotes: () => [{ path: nfdNote, mtime: 1 }], takeOut() {} });
+  const filter = t.sidebar.all().find(el => el.attrs['aria-label'] === 'Filter notes')!;
+  filter.value = nfcQuery;
+  filter.events.get('input')?.();
+  assert.equal(t.sidebar.all().filter(el => el.tag === 'li').length, 1, 'NFC query matches NFD filename');
+
+  // noteRenamed matches NFC/NFD paths.
+  files['renamed.md'] = noteA;
+  t.controller.showNote(nfdNote);
+  t.controller.noteRenamed('카페'.normalize('NFC') + '.md', 'renamed.md');
+  assert.ok(t.sidebar.all().some(el => el.text === 'renamed.md'));
+});
+
+test('standalone mindmap leaf overrides background core-graph session, and deleting a tag handles circular group history', async () => {
+  const t = await setup({ integrateCoreGraph: true });
+  t.controller.attach();
+  let expandedState: string[] = [];
+  const standaloneLeaf = { view: { getViewType: () => 'tag-ontology-graph' } };
+  const standaloneMM: LinkedGraph = {
+    isVisible: () => true,
+    draw() {}, paint() {}, has: () => true, focusOn() {},
+    isMindMap: () => true,
+    mindmapExpanded: () => expandedState,
+    toggleMindMapExpanded(tag: string) {
+      expandedState = expandedState.includes(tag) ? expandedState.filter(x => x !== tag) : [...expandedState, tag];
+    },
+  };
+  t.controller.link(standaloneMM);
+  t.controller.activate(standaloneLeaf);
+  t.controller.clickTag('ml', false, standaloneLeaf);
+  const expandBtn = t.sidebar.all().find(el => el.classes.has('tag-ontology-expand'))!;
+  assert.equal(expandBtn.attrs.icon, 'circle-small');
+  expandBtn.events.get('click')?.();
+  assert.deepEqual(expandedState, ['ml'], 'active standalone mindmap takes priority over background core-graph session');
+  assert.equal(expandBtn.attrs.icon, 'waypoints');
+
+  // Circular group source in history must not throw when deleting a tag.
+  const circularSource: ExplorerPanel & { self?: object } = {
+    groupNotes: () => [{ path: 'A.md', mtime: 1 }],
+    takeOut() {},
+  };
+  circularSource.self = circularSource;
+  t.controller.showGroup('ml', circularSource);
+  t.controller.clickTag('loose', false, standaloneLeaf);
+  t.sidebar.all().find(el => el.attrs['aria-label'] === 'Edit tag')!.events.get('click')?.();
+  t.click('Delete');
+  t.modals.at(-1)!.contentEl.all().find(el => el.text === 'Delete')!.events.get('click')?.();
+  await settle();
+  assert.equal(t.owner.changes.length, 1);
 });

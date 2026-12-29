@@ -1,11 +1,11 @@
-import { Component, ItemView, setIcon, setTooltip, type WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, type WorkspaceLeaf } from 'obsidian';
+import { GraphLegend } from '@tag-ontology/ui/controls';
 import { ExplorerGraphCanvas } from '@tag-ontology/ui/explorer';
 import { t, type DatedNote } from 'tag-ontology/view';
-import { graphModeBar } from './graph-modes.ts';
-import { renderDepthLegend } from './legend.ts';
+import { graphModeBar, overlayIconButton } from './graph-modes.ts';
 import type TagOntologyPlugin from './main.ts';
 import type { ExplorerPanel, LinkedGraph } from './native.ts';
-import { createObsidianGraphAdapter } from './ui-adapter.ts';
+import { createObsidianGraphAdapter, syncObsidianLegendTooltips } from './ui-adapter.ts';
 
 export const VIEW_EXPLORER = 'tag-ontology-explorer';
 
@@ -21,6 +21,7 @@ export class ExplorerView extends ItemView {
     this.canvas = this.addChild(new ExplorerCanvas(this.contentEl, this.owner, this.leaf));
     this.canvas.setVisible(true); await this.canvas.open();
   }
+  onResize() { this.canvas?.onResize(); }
   onClose() { if (this.canvas) this.removeChild(this.canvas); return Promise.resolve(); }
 }
 
@@ -29,7 +30,8 @@ export class ExplorerView extends ItemView {
 export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPanel {
   private inner?: ExplorerGraphCanvas;
   private status?: HTMLElement;
-  private legend?: HTMLElement;
+  private legend?: GraphLegend;
+  private legendEl?: HTMLElement;
   private recenter?: HTMLElement;
   private labels: (() => void)[] = [];
   private syncModes = () => {};
@@ -45,7 +47,8 @@ export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPa
     root.empty();
     root.addClass('tag-ontology-explorer');
 
-    this.inner = new ExplorerGraphCanvas(root, createObsidianGraphAdapter(this.owner, root), {
+    const adapter = createObsidianGraphAdapter(this.owner, root);
+    this.inner = new ExplorerGraphCanvas(root, adapter, {
       onClickTag: tag => {
         this.owner.native.clickTag(tag, false, this.leaf);
         this.syncRecenter();
@@ -64,39 +67,46 @@ export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPa
     const recenter = this.recenter = overlay.createDiv('tag-ontology-recenter');
     recenter.hidden = true;
     this.labels = [];
-    this.legend = overlay.createDiv('tag-ontology-legend');
-    const stopLegend = this.drawLegend();
-    this.register(() => stopLegend?.());
+    const legendEl = this.legendEl = overlay.createDiv('tag-ontology-legend');
+    this.legend = new GraphLegend(legendEl, adapter, {
+      setColor: (depth, color) => { void this.owner.setPaletteColor(depth, color); },
+      choosePalette: key => { void this.owner.choosePalette(key); },
+      savePalette: () => this.owner.promptSavePalette(),
+    }, { useAdapterMenu: true });
+    this.legend.render(this.owner.settings);
+    syncObsidianLegendTooltips(legendEl);
     this.status = overlay.createDiv('tag-ontology-status');
     this.status.setAttribute('role', 'status');
 
     // The same buttons in the same places as the graph modes, so switching modes moves nothing; unused ones stay disabled.
     const unused = (button: HTMLElement) => { button.setAttribute('aria-disabled', 'true'); return button; };
-    unused(this.button(actions, 'chevrons-down-up', () => t('explorer.notUsed'), () => {}, 'top'));
-    unused(this.button(actions, 'chevrons-up-down', () => t('explorer.notUsed'), () => {}, 'top'));
-    this.button(actions, 'scan', () => t('graph.fit'), () => this.fit(), 'top');
-    this.button(actions, 'home', () => t('explorer.clearCanvas'), () => {
+    unused(overlayIconButton(actions, 'chevrons-down-up', () => t('explorer.notUsed'), () => {}, this.labels, 'top'));
+    unused(overlayIconButton(actions, 'chevrons-up-down', () => t('explorer.notUsed'), () => {}, this.labels, 'top'));
+    overlayIconButton(actions, 'scan', () => t('graph.fit'), () => this.fit(), this.labels, 'top');
+    overlayIconButton(actions, 'home', () => t('explorer.clearCanvas'), () => {
       this.inner?.clearCanvas();
       this.owner.native.renderPanel();
-    }, 'top').addClass('tag-ontology-after-divider');
-    this.button(recenter, 'locate-fixed', () => t('graph.centerSelected'), () => {
+    }, this.labels, 'top').addClass('tag-ontology-after-divider');
+    overlayIconButton(recenter, 'locate-fixed', () => t('graph.centerSelected'), () => {
       const tag = this.owner.native.selectedTag;
       if (tag) this.inner?.centerOn(tag);
-    }, 'top');
+    }, this.labels, 'top');
     for (const icon of ['file-text', 'link']) {
-      unused(this.button(tools, icon, () => t('explorer.notUsed'), () => {})).addClass('tag-ontology-toggle');
+      unused(overlayIconButton(tools, icon, () => t('explorer.notUsed'), () => {}, this.labels)).addClass('tag-ontology-toggle');
     }
     tools.createDiv('tag-ontology-separator');
-    this.button(tools, 'book-open-check', () => t('graph.dictionaryCheck'), () => this.owner.native.checkDictionary());
+    overlayIconButton(tools, 'book-open-check', () => t('graph.dictionaryCheck'), () => this.owner.native.checkDictionary(), this.labels);
     tools.createDiv('tag-ontology-separator');
     this.syncModes = graphModeBar(tools, this.owner, this.leaf);
 
     this.owner.native.link(this);
     this.registerEvent(this.app.workspace.on('css-change', () => this.recolor()));
-    // Obsidian's accent color setting only rewrites the accent variables on <body>, with no css-change, so <body> is watched too.
-    const accentWatch = new MutationObserver(() => this.recolor());
-    accentWatch.observe(this.contentEl.doc.body, { attributes: true, attributeFilter: ['style'] });
-    this.register(() => accentWatch.disconnect());
+    // Popout windows need their own body observer; main window accent updates flow through native.recolor().
+    if (typeof MutationObserver === 'function' && (typeof document === 'undefined' || this.contentEl.doc !== document)) {
+      const accentWatch = new MutationObserver(() => this.recolor());
+      accentWatch.observe(this.contentEl.doc.body, { attributes: true, attributeFilter: ['style'] });
+      this.register(() => accentWatch.disconnect());
+    }
     // A renamed note keeps its card, its place in a group and its sidebar view; deleted ones go on the refresh that follows.
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
       this.owner.native.noteRenamed(oldPath, file.path);
@@ -126,7 +136,7 @@ export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPa
 
   isVisible(): boolean { return this.visible && (this.contentEl.isShown?.() ?? true); }
 
-  private flushPending(): void {
+  flushPending(): void {
     if (!this.isVisible()) return;
     if (this.pendingDraw) {
       const operation = this.pendingDraw;
@@ -142,6 +152,9 @@ export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPa
     this.pendingDraw = undefined;
     this.pendingRecolor = false;
     this.labels = [];
+    this.legend?.destroy();
+    this.legend = undefined;
+    this.legendEl = undefined;
     this.owner.native.unlink(this);
     this.inner?.destroy();
     this.inner = undefined;
@@ -150,18 +163,10 @@ export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPa
     this.contentEl.empty();
   }
 
-  private drawLegend() {
-    if (!this.legend) return;
-    return renderDepthLegend(this.legend, this.owner.settings, {
-      color: (depth, color) => { void this.owner.setPaletteColor(depth, color); },
-      choose: key => { void this.owner.choosePalette(key); },
-      save: () => this.owner.promptSavePalette(),
-    });
-  }
-
   draw(operation: string): void {
     this.syncModes();
-    this.drawLegend();
+    this.legend?.render(this.owner.settings);
+    if (this.legendEl) syncObsidianLegendTooltips(this.legendEl);
     if ((operation !== 'refresh' && operation !== 'settings') || !this.inner || !this.owner.model) return;
     if (this.opened && !this.isVisible()) {
       this.pendingDraw = this.pendingDraw === 'refresh' || operation === 'refresh' ? 'refresh' : operation;
@@ -184,7 +189,8 @@ export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPa
   refreshLocale(): void {
     for (const update of this.labels) update();
     this.syncModes();
-    this.drawLegend();
+    this.legend?.render(this.owner.settings);
+    if (this.legendEl) syncObsidianLegendTooltips(this.legendEl);
     this.inner?.refreshLocale();
   }
 
@@ -205,20 +211,12 @@ export class ExplorerCanvas extends Component implements LinkedGraph, ExplorerPa
   groupNotes(tag: string): DatedNote[] | undefined { return this.inner?.groupNotes(tag); }
   takeOut(tag: string, paths: string[]): void { this.inner?.takeOut(tag, paths); }
 
+  refreshTheme(): void { this.recolor(); }
+
   private recolor(): void {
     if (!this.inner) return;
     if (this.opened && !this.isVisible()) { this.pendingRecolor = true; return; }
     this.pendingRecolor = false;
     this.inner.refreshTheme();
-  }
-
-  private button(parent: HTMLElement, icon: string, label: () => string, action: () => void, placement: 'right' | 'top' = 'right') {
-    const button = parent.createEl('button', { cls: 'clickable-icon tag-ontology-icon' });
-    setIcon(button, icon);
-    const sync = () => setTooltip(button, label(), { placement });
-    sync();
-    this.labels.push(sync);
-    button.addEventListener('click', action);
-    return button;
   }
 }

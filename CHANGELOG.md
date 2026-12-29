@@ -4,6 +4,30 @@ All notable changes to **Tag Ontology** for Obsidian are documented in this file
 
 ## Unreleased
 
+## 1.2.0 — 2026-12-29
+
+Hardens bundle CSP safety, dictionary write boundaries, view synchronization, and standalone Mind Map parity while reducing redundant vault scans. Built on `tag-ontology` `0.10.0` and `@tag-ontology/ui` `0.2.0`. Requires Obsidian `1.7.2+` (desktop & mobile).
+
+### Changed & Performance
+
+- **Shared depth legend with native Obsidian menus:** All graph views (2D, 3D, Explorer, and Core Graph integration) now share the `@tag-ontology/ui` `GraphLegend` backed by Obsidian's native `Menu` (including popout windows), keeping legend tooltips and swatch color pickers working consistently.
+- **Fewer vault scans and rebuilds:** Reuses cached ontology instances when note tags have not changed, shares a single vault scan across open views during refreshes, and caches graph data across slider changes and Mind Map clicks.
+- **Inherited core & UI improvements:**
+  - `tag-ontology` `0.10.0`: faster inverted search indexing and descendant weight caching, case-insensitive `.git`/`configDir` validation, symlink/path boundary hardening, and Unicode NFC/NFD matching across layers, palettes, and settings.
+  - `@tag-ontology/ui` `0.2.0`: lazy 3D thick-link cylinders, in-place dashed line updates, batched Explorer redraws, capped hidden 3D label caching, per-slider debounce timers, and popout-safe legend resize observation.
+
+### Fixed
+
+- **Zero runtime `<style>` injection:** Stripped and asserted removal of runtime `<style>` injections from `force-graph`, `3d-force-graph`, `three-render-objects`, and `cytoscape`, with matching rules moved to `styles.css`.
+- **2D graph reset on note edits:** Standalone 2D graph no longer wipes node positions, viewport, or simulation physics on every routine note edit; it resets only when switching dictionary files.
+- **Backgrounded tab synchronization:** Hidden 2D, 3D, and Explorer tabs now flush deferred data and theme updates when resized or activated.
+- **Standalone Mind Map parity:** Connected the sidebar Expand button, re-center button, pre-root search, full 20-to-10 start picker filtering, and the Filters/Display panel in standalone Mind Map mode.
+- **Partial note-rewrite recovery:** If updating one note fails during a tag rename or alias replacement, remaining notes still finish, failed paths are reported, and the edit form closes cleanly after the dictionary change succeeds.
+- **Safe concurrent loads & writes:** Serialized hidden-path dictionary writes, prevented stale concurrent dictionary loads from overwriting newer results, re-validated dictionary paths before every write, and applied NFC matching in palette deletion rollback, group filtering, and rename checks.
+- **Lifecycle & UI polish:** Fixed malformed mobile expand-all count notices, closed orphaned `TagSuggest` popovers on form redraw and unmount, deduplicated multi-change 3D Forces reset draws, synced 3D settings panel changes to open Core Graph 2D tabs, and removed redundant locale/fit calls on embedded views.
+
+[Full changelog](https://github.com/tag-ontology/obsidian-tag-ontology/compare/1.1.2...1.2.0)
+
 ## 1.1.2 — 2026-12-28
 
 Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires Obsidian `1.7.2+` (desktop & mobile).
