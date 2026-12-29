@@ -122,7 +122,13 @@ async function loadExplorer() {
   }
 
   let legendCalls = 0;
+  let legendDestroyed = 0;
   let syncModesCalls = 0;
+
+  class FakeGraphLegend {
+    render() { legendCalls++; }
+    destroy() { legendDestroyed++; }
+  }
 
   const module = new SourceTextModule(code.code, { context });
   await module.link(specifier => {
@@ -133,9 +139,18 @@ async function loadExplorer() {
       setTooltip(el: FakeEl, label: string) { el.attrs['aria-label'] = label; },
     }
       : specifier === '@tag-ontology/ui/explorer' ? { ExplorerGraphCanvas: FakeExplorerGraphCanvas }
-      : specifier === './ui-adapter.ts' ? { createObsidianGraphAdapter: () => ({}) }
-      : specifier === './graph-modes.ts' ? { graphModeBar: () => () => { syncModesCalls++; } }
-      : specifier === './legend.ts' ? { renderDepthLegend: () => { legendCalls++; return () => {}; } }
+      : specifier === '@tag-ontology/ui/controls' ? { GraphLegend: FakeGraphLegend }
+      : specifier === './ui-adapter.ts' ? { createObsidianGraphAdapter: () => ({}), syncObsidianLegendTooltips() {} }
+      : specifier === './graph-modes.ts' ? {
+          graphModeBar: () => () => { syncModesCalls++; },
+          overlayIconButton(parent: FakeEl, icon: string, label: (() => string) | undefined, action: () => void, labels: (() => void)[]) {
+            const btn = parent.createEl('button', { cls: 'clickable-icon tag-ontology-icon' });
+            btn.attrs.icon = icon;
+            if (label) { const sync = () => { btn.attrs['aria-label'] = label(); }; sync(); labels.push(sync); }
+            btn.addEventListener('click', action);
+            return btn;
+          },
+        }
       : specifier === 'tag-ontology/view' ? { ...view }
       : {};
     return new SyntheticModule(Object.keys(exports), function () {
@@ -149,6 +164,8 @@ async function loadExplorer() {
       open(): Promise<void>;
       setVisible(v: boolean): void;
       onResize(): void;
+      flushPending(): void;
+      refreshTheme(): void;
       draw(op: string): void;
       paint(): void;
       refreshLocale(): void;
@@ -166,7 +183,7 @@ async function loadExplorer() {
     ExplorerCanvas,
     calls,
     triggerMutation: () => mutationCb?.(),
-    counts: () => ({ legendCalls, syncModesCalls }),
+    counts: () => ({ legendCalls, legendDestroyed, syncModesCalls }),
   };
 }
 
@@ -296,4 +313,9 @@ test('explorer defers hidden draw and theme mutations until visible, and updates
   assert.equal(calls.localeRefreshes, 1);
   assert.equal(counts().legendCalls, before.legendCalls + 1);
   assert.equal(counts().syncModesCalls, before.syncModesCalls + 1);
+
+  canvas.refreshTheme();
+  assert.equal(calls.recolored, 2);
+  canvas.onunload();
+  assert.equal(counts().legendDestroyed, 1);
 });

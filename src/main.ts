@@ -34,6 +34,12 @@ export default class TagOntologyPlugin extends Plugin {
   firstRun = false;
   private refreshTimer?: number;
   private saveTimer?: number;
+  private loadSeq = 0;
+  private writeQueue: Promise<void> = Promise.resolve();
+  private lastNotesFingerprint?: string;
+  private modelNotes?: { model: Ontology; notes: Note[] };
+  private batchNotes?: Note[];
+  private batchGraphData?: Map<string, NativeData>;
   private dictionaryMtime?: number;
   private dictionarySize?: number;
   private dictionaryMtimePath?: string;
@@ -119,8 +125,15 @@ export default class TagOntologyPlugin extends Plugin {
 
   // Every load records how it went, whichever path started it, so the sidebar shows a failure until any later load works.
   async loadModel(): Promise<Ontology> {
-    try { const model = await this.readModel(); this.error = undefined; return model; }
-    catch (error) { this.error = reason(error); throw error; }
+    const seq = ++this.loadSeq;
+    try {
+      const model = await this.readModel(seq);
+      if (seq === this.loadSeq) this.error = undefined;
+      return model;
+    } catch (error) {
+      if (seq === this.loadSeq) this.error = reason(error);
+      throw error;
+    }
   }
 
   async resolveDictionary(): Promise<string> {
@@ -143,45 +156,106 @@ export default class TagOntologyPlugin extends Plugin {
     return isHiddenPath(path) ? await this.app.vault.adapter.exists(path) : this.app.vault.getAbstractFileByPath(path) !== null;
   }
 
-  private async readModel(): Promise<Ontology> {
+  private async readModel(seq: number): Promise<Ontology> {
     const path = await this.resolveDictionary();
-    this.dictionaryFound = undefined;
-    this.dictionaryMtimePath = path;
-    if (!isValidDictionaryPath(path, this.app.vault.configDir)) throw new Error('The dictionary path is not allowed.');
+    const isStale = () => seq !== this.loadSeq || this.disposed;
+    if (!isValidDictionaryPath(path, this.app.vault.configDir)) {
+      if (!isStale()) { this.dictionaryFound = undefined; this.dictionaryMtimePath = path; }
+      throw new Error('The dictionary path is not allowed.');
+    }
     let dictionaryMtime: number | undefined, dictionarySize: number | undefined;
     if (isHiddenPath(path)) {
       try { const stat = await this.app.vault.adapter.stat(path); dictionaryMtime = stat?.mtime; dictionarySize = stat?.size; } catch { /* proceed without optional stat fields */ }
     }
-    this.dictionaryMtime = dictionaryMtime;
-    this.dictionarySize = dictionarySize;
     const start = performance.now();
     let text: string;
     if (isHiddenPath(path)) {
-      if (!await this.app.vault.adapter.exists(path)) { this.dictionaryFound = false; throw new Error(`Tag dictionary not found: ${path}`); }
-      this.dictionaryFound = true;
+      if (!await this.app.vault.adapter.exists(path)) {
+        if (!isStale()) {
+          this.dictionaryMtimePath = path;
+          this.dictionaryMtime = dictionaryMtime;
+          this.dictionarySize = dictionarySize;
+          this.dictionaryFound = false;
+        }
+        throw new Error(`Tag dictionary not found: ${path}`);
+      }
+      if (!isStale()) {
+        this.dictionaryMtimePath = path;
+        this.dictionaryMtime = dictionaryMtime;
+        this.dictionarySize = dictionarySize;
+        this.dictionaryFound = true;
+      }
       try { text = await this.app.vault.adapter.read(path); }
       catch (error) {
-        try { if (!await this.app.vault.adapter.exists(path)) this.dictionaryFound = false; } catch { /* keep the read error */ }
+        let found = true;
+        try { if (!await this.app.vault.adapter.exists(path)) found = false; } catch { /* keep the read error */ }
+        if (!isStale()) {
+          this.dictionaryMtimePath = path;
+          this.dictionaryMtime = dictionaryMtime;
+          this.dictionarySize = dictionarySize;
+          this.dictionaryFound = found;
+        }
         throw error;
       }
     } else {
       const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) { this.dictionaryFound = false; throw new Error(`Tag dictionary not found: ${path}`); }
-      this.dictionaryFound = true;
-      // A read error keeps its own message; only a parse error is about the JSON.
-      text = await this.app.vault.cachedRead(file);
+      if (!(file instanceof TFile)) {
+        if (!isStale()) {
+          this.dictionaryMtimePath = path;
+          this.dictionaryMtime = dictionaryMtime;
+          this.dictionarySize = dictionarySize;
+          this.dictionaryFound = false;
+        }
+        throw new Error(`Tag dictionary not found: ${path}`);
+      }
+      if (!isStale()) {
+        this.dictionaryMtimePath = path;
+        this.dictionaryMtime = dictionaryMtime;
+        this.dictionarySize = dictionarySize;
+        this.dictionaryFound = true;
+      }
+      try { text = await this.app.vault.cachedRead(file); }
+      catch (error) {
+        if (!isStale()) {
+          this.dictionaryMtimePath = path;
+          this.dictionaryMtime = dictionaryMtime;
+          this.dictionarySize = dictionarySize;
+          this.dictionaryFound = true;
+        }
+        throw error;
+      }
     }
-    this.dictionaryFound = true;
     let raw: unknown;
     try { raw = JSON.parse(text); }
-    catch (error) { throw new Error(`Invalid JSON: ${reason(error)}`); }
+    catch (error) {
+      if (!isStale()) {
+        this.dictionaryMtimePath = path;
+        this.dictionaryMtime = dictionaryMtime;
+        this.dictionarySize = dictionarySize;
+        this.dictionaryFound = true;
+      }
+      throw new Error(`Invalid JSON: ${reason(error)}`);
+    }
+    if (isStale()) return this.model ?? new Ontology(raw, this.notes());
+    this.dictionaryMtimePath = path;
+    this.dictionaryMtime = dictionaryMtime;
+    this.dictionarySize = dictionarySize;
+    this.dictionaryFound = true;
     return this.buildModel(raw as RawDictionary, performance.now() - start);
   }
 
-  private buildModel(raw = this.raw!, dictionaryMs = this.loadMetrics.dictionaryMs): Ontology {
-    const indexStart = performance.now(), notes = this.notes(), model = new Ontology(raw, notes);
+  private buildModel(raw = this.raw!, dictionaryMs = this.loadMetrics.dictionaryMs, preloadedNotes?: Note[]): Ontology {
+    const indexStart = performance.now(), notes = preloadedNotes ?? this.notes();
+    const fingerprint = notes.map(note => `${note.path}\0${note.tags.join('\0')}`).join('\n');
+    if (this.model && raw === this.raw && fingerprint === this.lastNotesFingerprint) {
+      this.modelNotes = { model: this.model, notes };
+      return this.model;
+    }
+    const model = new Ontology(raw, notes);
     this.loadMetrics = { dictionaryMs, indexMs: performance.now() - indexStart, noteCount: notes.length, taggedNotes: notes.filter(note => note.tags.length > 0).length };
     this.raw = raw; this.model = model;
+    this.lastNotesFingerprint = fingerprint;
+    this.modelNotes = { model, notes };
     return model;
   }
 
@@ -220,6 +294,7 @@ export default class TagOntologyPlugin extends Plugin {
 
   // vault.create refuses an existing path, so this never replaces a dictionary.
   private async writeEmpty(path: string): Promise<void> {
+    if (!isValidDictionaryPath(path, this.app.vault.configDir)) throw new Error('The dictionary path is not allowed.');
     const { vault } = this.app, parts = path.split('/').slice(0, -1);
     if (isHiddenPath(path)) {
       if (await vault.adapter.exists(path)) throw new Error('File already exists.');
@@ -253,7 +328,8 @@ export default class TagOntologyPlugin extends Plugin {
   checkUsage(): Usage | undefined {
     if (!this.model || !this.raw) return undefined;
     if (this.checked?.model !== this.model) {
-      try { this.checked = { model: this.model, usage: usage(this.raw, this.notes()) }; }
+      const notes = this.modelNotes?.model === this.model ? this.modelNotes.notes : this.notes();
+      try { this.checked = { model: this.model, usage: usage(this.raw, notes) }; }
       catch { return undefined; }
     }
     return this.checked.usage;
@@ -263,25 +339,36 @@ export default class TagOntologyPlugin extends Plugin {
   graphData(options?: { attachments?: boolean; existingOnly?: boolean }): NativeData {
     const includeAttachments = Boolean(options?.attachments);
     const includeUnresolved = options?.existingOnly === false;
+    const cacheKey = `${includeAttachments}:${includeUnresolved}`;
+    const cached = this.batchGraphData?.get(cacheKey);
+    if (cached) return cached;
     const resolved = this.app.metadataCache.resolvedLinks;
     const unresolved = includeUnresolved ? this.app.metadataCache.unresolvedLinks : undefined;
     const attachments = includeAttachments
       ? (this.app.vault.getFiles?.() ?? []).filter(file => file.extension.toLowerCase() !== 'md' && !isHiddenPath(file.path)).map(file => file.path)
       : undefined;
-    return vaultData(
-      this.notes().map(note => ({
+    const notes = this.batchNotes ?? this.notes();
+    if (this.batchGraphData && !this.batchNotes) this.batchNotes = notes;
+    const data = vaultData(
+      notes.map(note => ({
         ...note,
         links: Object.keys(resolved[note.path] ?? {}),
         unresolved: unresolved ? Object.keys(unresolved[note.path] ?? {}) : undefined,
       })),
       { includeAttachments, attachments, includeUnresolved },
     );
+    this.batchGraphData?.set(cacheKey, data);
+    return data;
   }
 
   // One read-check-write: the change goes onto the latest file only if the entries it rewrites are as the editor saw them,
   // and only if the result is still a valid dictionary. Nothing is written otherwise.
   async saveChange(change: Change, base: RawDictionary): Promise<boolean> {
     const path = await this.resolveDictionary();
+    if (!isValidDictionaryPath(path, this.app.vault.configDir)) {
+      new Notice(t('notice.saveFailed', { error: 'The dictionary path is not allowed.' }));
+      return false;
+    }
     const conflictOr = (error: unknown) => error instanceof Error && error.message === CONFLICT
       ? t('notice.conflict') : t('notice.saveFailed', { error: String(error) });
     if (!isHiddenPath(path)) {
@@ -295,21 +382,26 @@ export default class TagOntologyPlugin extends Plugin {
         return false;
       }
     }
-    try {
-      if (!await this.app.vault.adapter.exists(path)) { new Notice(t('notice.dictionaryNotFound', { path })); return false; }
-      const adapter = this.app.vault.adapter;
-      const text = await adapter.read(path), out = this.changedText(text, change, base);
-      // The adapter has no atomic compare-and-swap; a file changed after this check but before write can still be overwritten.
-      await adapter.write(path, out);
+    const run = async (): Promise<boolean> => {
       try {
-        const stat = await adapter.stat(path);
-        this.dictionaryMtime = stat?.mtime; this.dictionarySize = stat?.size;
-      } catch { this.dictionaryMtime = undefined; this.dictionarySize = undefined; }
-      return true;
-    } catch (error) {
-      new Notice(conflictOr(error));
-      return false;
-    }
+        if (!await this.app.vault.adapter.exists(path)) { new Notice(t('notice.dictionaryNotFound', { path })); return false; }
+        const adapter = this.app.vault.adapter;
+        const text = await adapter.read(path), out = this.changedText(text, change, base);
+        // The adapter has no atomic compare-and-swap; a file changed after this check but before write can still be overwritten.
+        await adapter.write(path, out);
+        try {
+          const stat = await adapter.stat(path);
+          this.dictionaryMtime = stat?.mtime; this.dictionarySize = stat?.size;
+        } catch { this.dictionaryMtime = undefined; this.dictionarySize = undefined; }
+        return true;
+      } catch (error) {
+        new Notice(conflictOr(error));
+        return false;
+      }
+    };
+    const next = this.writeQueue.then(run, run);
+    this.writeQueue = next.then(() => {}, () => {});
+    return next;
   }
 
   private changedText(text: string, change: Change, base: RawDictionary): string {
@@ -415,7 +507,9 @@ export default class TagOntologyPlugin extends Plugin {
     Object.assign(this.settings, change);
     try { await this.saveSettings(true, false); }
     catch (error) {
-      const replaced = this.settings.savedHierarchyPalettes.some(palette => palette.name.toLowerCase() === name.toLowerCase());
+      const replaced = this.settings.savedHierarchyPalettes.some(
+        palette => palette.name.normalize('NFC').toLowerCase() === name.normalize('NFC').toLowerCase(),
+      );
       if (!replaced) {
         this.settings.savedHierarchyPalettes = [...this.settings.savedHierarchyPalettes];
         this.settings.savedHierarchyPalettes.splice(index, 0, removed);
@@ -519,11 +613,22 @@ export default class TagOntologyPlugin extends Plugin {
     if (!this.settings.enable3d) for (const leaf of this.app.workspace.getLeavesOfType(VIEW_3D)) leaf.detach();
     if (!this.settings.enableExplorer) for (const leaf of this.app.workspace.getLeavesOfType(VIEW_EXPLORER)) leaf.detach();
     try {
+      let freshNotes: Note[] | undefined;
       if (reloadModel || !this.model || !this.raw || this.error !== undefined) await this.loadModel();
-      else if (!redraw) this.buildModel();
+      else if (!redraw) {
+        freshNotes = this.notes();
+        this.buildModel(this.raw, this.loadMetrics.dictionaryMs, freshNotes);
+      }
       if (!this.disposed) {
-        if (redraw && !this.settings.tagColor) this.accent = this.readAccent();
-        this.native.refresh(redraw, linked);
+        this.batchNotes = freshNotes;
+        this.batchGraphData = new Map();
+        try {
+          if (redraw && !this.settings.tagColor) this.accent = this.readAccent();
+          this.native.refresh(redraw, linked);
+        } finally {
+          this.batchNotes = undefined;
+          this.batchGraphData = undefined;
+        }
       }
     }
     catch (error) {
