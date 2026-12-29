@@ -110,7 +110,10 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
     const change3d = (changes: Sync3dChange[]) => {
       this.owner.saveStateSoon();
       if (!changes.length) return;
-      const canonical = changes.includes('reset') ? 'reset' : changes.includes('filters') ? 'filters' : changes[0];
+      const canonical = changes.includes('reset') ? 'reset'
+        : changes.includes('filters') ? 'filters'
+        : changes.includes('forces') ? 'forces'
+        : changes[0];
       this.sync3d(canonical);
       this.owner.native.sync3d?.(this, canonical);
     };

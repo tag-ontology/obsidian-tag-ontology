@@ -384,7 +384,7 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     }
 
     const dictionaryPath = this.owner.dictionaryPath;
-    const resetData = this.lastDictionaryPath !== undefined && this.lastDictionaryPath !== dictionaryPath && operation === 'refresh';
+    const resetData = this.lastDictionaryPath !== undefined && this.lastDictionaryPath !== dictionaryPath;
     this.lastDictionaryPath = dictionaryPath;
 
     const filters = settings.filters3d;
@@ -599,7 +599,10 @@ export class StandaloneGraphCanvas extends Component implements LinkedGraph {
     const changes = applyStatePatch(this.owner.settings, patch);
     this.owner.saveStateSoon();
     this.draw('settings');
-    const canonical = changes.includes('reset') ? 'reset' : changes.includes('filters') ? 'filters' : changes[0];
+    const canonical = changes.includes('reset') ? 'reset'
+      : changes.includes('filters') ? 'filters'
+      : changes.includes('forces') ? 'forces'
+      : changes[0];
     if (canonical) this.owner.native.sync3d(this, canonical);
   }
 

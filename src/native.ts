@@ -67,6 +67,13 @@ export interface LinkedGraph {
 }
 
 const foldTag = (value: string) => value.normalize('NFC').toLowerCase();
+const samePanelView = (a: PanelView, b: PanelView): boolean => {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'group' && b.kind === 'group') return foldTag(a.tag) === foldTag(b.tag) && a.source === b.source;
+  if (a.kind === 'tag' && b.kind === 'tag') return foldTag(a.tag) === foldTag(b.tag);
+  if (a.kind === 'note' && b.kind === 'note') return a.path.normalize('NFC') === b.path.normalize('NFC');
+  return true;
+};
 
 // The draft with the alias still being typed, so typing one and pressing Save keeps it.
 function typed(mode: Mode): Draft {
@@ -94,6 +101,7 @@ export class NativeGraphs {
   // Set on unload, so a graph still opening doesn't reveal a tag and save settings afterwards.
   private destroyed = false;
   private lastMode: GraphMode | '2d' = '2d';
+  private lastActiveLeaf?: WorkspaceLeaf;
   private linked = new Set<LinkedGraph>();
   // One sidebar panel serves every graph tab: a tag's details, the dictionary check, or the root tags until either is chosen.
   private panelRoot?: HTMLElement;
@@ -141,14 +149,7 @@ export class NativeGraphs {
 
   // Like a browser: a new view drops the forward entries.
   private go(view: PanelView) {
-    const previous = this.history[this.at];
-    if (view.kind === previous.kind && (view.kind === 'group' && previous.kind === 'group'
-      ? foldTag(view.tag) === foldTag(previous.tag) && view.source === previous.source
-      : view.kind === 'tag' && previous.kind === 'tag'
-        ? foldTag(view.tag) === foldTag(previous.tag)
-        : view.kind === 'note' && previous.kind === 'note'
-          ? view.path.normalize('NFC') === previous.path.normalize('NFC')
-          : JSON.stringify(view) === JSON.stringify(previous))) return;
+    if (samePanelView(this.history[this.at], view)) return;
     this.closedDetails.clear(); this.groupState = undefined;
     this.history = [...this.history.slice(0, this.at + 1), view]; this.at = this.history.length - 1;
   }
@@ -198,6 +199,7 @@ export class NativeGraphs {
   unlink(view: LinkedGraph) { this.linked.delete(view); this.syncNav(); }
 
   activate(leaf: WorkspaceLeaf | null) {
+    this.lastActiveLeaf = leaf ?? undefined;
     this.core.activate(leaf);
     for (const view of this.linked) view.flushPending?.();
     // Switching tabs can hide or show the graph, which the panel's graph button follows.
@@ -356,6 +358,15 @@ export class NativeGraphs {
     return this.core.hasShownGraph() || [...this.linked].some(view => view.isVisible?.());
   }
 
+  private standaloneMindMapFor(leaf?: WorkspaceLeaf): LinkedGraph | undefined {
+    const targetLeaf = leaf ?? this.lastActiveLeaf;
+    const explicitCore = targetLeaf ? this.core.sessionFor(targetLeaf) : undefined;
+    if (explicitCore) return undefined;
+    const targetIsStandalone = targetLeaf?.view?.getViewType?.() === 'tag-ontology-graph';
+    if (!targetIsStandalone && this.core.activeSession()) return undefined;
+    return this.activeStandaloneMindMap();
+  }
+
   private activeStandaloneMindMap(): LinkedGraph | undefined {
     return [...this.linked].find(view => view.isVisible?.() !== false && view.isMindMap?.());
   }
@@ -379,6 +390,7 @@ export class NativeGraphs {
 
   // A click on a dictionary tag in any graph: select it, and on a double click expand or collapse it.
   clickTag(tag: string, double: boolean, leaf?: WorkspaceLeaf) {
+    if (leaf) this.lastActiveLeaf = leaf;
     this.core.activeSession(leaf);
     this.core.clearCenterTimer();
     this.leave(() => {
@@ -400,22 +412,21 @@ export class NativeGraphs {
   showGroup(tag: string, source = this.explorer) { this.leave(() => { this.go({ kind: 'group', tag, source }); this.showSelection(); this.showPanel(true); }); }
   // A renamed note keeps the sidebar views of it, back and forward included.
   noteRenamed(from: string, to: string) {
-    this.history = this.history.map(view => view.kind === 'note' && view.path === from ? { kind: 'note', path: to } : view);
+    const target = from.normalize('NFC');
+    this.history = this.history.map(view => view.kind === 'note' && view.path.normalize('NFC') === target ? { kind: 'note', path: to } : view);
     this.renderPanel();
   }
   checkDictionary() { this.leave(() => { this.go({ kind: 'check' }); this.renderPanel(); this.showPanel(true); }); }
 
   // A double click and the panel button do the same thing. Collapsing leaves the tags below it expanded, so they come back as they were.
   private toggleExpanded(tag: string, leaf?: WorkspaceLeaf) {
-    const session = this.core.activeSession(leaf);
-    if (!session) {
-      const standalone = this.activeStandaloneMindMap();
-      if (standalone?.toggleMindMapExpanded) {
-        standalone.toggleMindMapExpanded(tag);
-        this.renderPanel();
-        return;
-      }
+    const standalone = this.standaloneMindMapFor(leaf);
+    if (standalone?.toggleMindMapExpanded) {
+      standalone.toggleMindMapExpanded(tag);
+      this.renderPanel();
+      return;
     }
+    const session = this.core.activeSession(leaf);
     // Read the live state: Expand all or another tab may have changed it since the bar was drawn.
     const live = session?.choice === 'mindmap' && session.mode === '2d' ? session.mindmapExpanded : this.owner.settings.expanded;
     this.update({ expanded: live.includes(tag) ? live.filter(item => item !== tag) : [...live, tag] }, 'expand:' + tag, leaf);
@@ -789,7 +800,7 @@ export class NativeGraphs {
       const target = foldTag(tag);
       // The deleted tag leaves the history, and so do the neighbors that would then repeat.
       const kept = this.history.slice(0, this.at + 1).filter(view => !(view.kind === 'tag' && foldTag(view.tag) === target));
-      this.history = kept.filter((view, i) => !i || JSON.stringify(view) !== JSON.stringify(kept[i - 1]));
+      this.history = kept.filter((view, i) => !i || !samePanelView(view, kept[i - 1]));
       if (!this.history.length) this.history = [{ kind: 'roots' }];
       this.at = this.history.length - 1;
       this.go(parents[0] ? { kind: 'tag', tag: parents[0] } : { kind: 'roots' });
@@ -1041,11 +1052,13 @@ export class NativeGraphs {
     const disable = (button: HTMLButtonElement, off: boolean) => { button.disabled = off; button.setAttribute('aria-disabled', String(off)); };
     disable(back, this.at === 0); disable(forward, this.at === this.history.length - 1);
     const tag = this.selected && this.owner.model?.entries.has(this.selected) ? this.selected : undefined;
-    const session = this.core.activeSession();
-    const standaloneMindMap = !session ? this.activeStandaloneMindMap() : undefined;
-    const liveExpanded = session?.mode === '2d'
-      ? this.core.settingsFor(session).expanded
-      : standaloneMindMap?.mindmapExpanded?.() ?? this.owner.settings.expanded;
+    const standaloneMindMap = this.standaloneMindMapFor();
+    const session = standaloneMindMap ? undefined : this.core.activeSession();
+    const liveExpanded = standaloneMindMap
+      ? standaloneMindMap.mindmapExpanded?.() ?? []
+      : session?.mode === '2d'
+        ? this.core.settingsFor(session).expanded
+        : this.owner.settings.expanded;
     const expanded = tag !== undefined && liveExpanded.includes(tag);
     // The icon shows the tag's state in the graph; the button keeps the accent color whenever it can be used.
     const shown = this.graphShown();

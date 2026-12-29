@@ -349,7 +349,7 @@ test('Graph3DCanvas flushes on onResize, deduplicates multi-change resets, and s
   // Forces reset returns ['dragTension', 'forces'] — must draw once and forward once.
   calls.panelCallbacks!.onPatch({ forces: { ...settings.DEFAULT_SETTINGS.forces3d, dragTension: true } });
   assert.equal(calls.updates.length, 2, 'forces reset produces a single draw');
-  assert.equal(synced.length, 1, 'forces reset forwards a single sync3d event');
+  assert.deepEqual(synced, ['forces'], 'forces reset forwards a single canonical forces event');
 
   // Settings patches sync open core-graph 2D sessions.
   calls.panelCallbacks!.onSettingsPatch({ tagSizeMode: 'cumulative', focusMode: 'neighbors' });

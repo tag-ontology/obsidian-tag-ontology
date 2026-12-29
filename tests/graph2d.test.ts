@@ -241,10 +241,15 @@ test('StandaloneGraphCanvas preserves 2D state on note edits, resets on dictiona
   assert.equal(calls.graph2dUpdates.at(-1)!.resetData, false);
   assert.equal(graphDataCalls, 2);
 
-  // Switching dictionaryPath triggers resetData.
+  // Switching dictionaryPath triggers resetData even via draw('settings').
   owner.dictionaryPath = 'other.json';
-  canvas.draw('refresh');
+  canvas.draw('settings');
   assert.equal(calls.graph2dUpdates.at(-1)!.resetData, true);
+  assert.equal(graphDataCalls, 3);
+
+  // Subsequent refresh on the same path does not reset again.
+  canvas.draw('refresh');
+  assert.equal(calls.graph2dUpdates.at(-1)!.resetData, false);
 
   // Hidden draw and refreshTheme are deferred until onResize().
   shown = false;

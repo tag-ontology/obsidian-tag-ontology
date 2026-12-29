@@ -3024,4 +3024,48 @@ test('rewriteNotes partial failure still finalizes save(), TagSuggest closes on 
   filter.value = nfcQuery;
   filter.events.get('input')?.();
   assert.equal(t.sidebar.all().filter(el => el.tag === 'li').length, 1, 'NFC query matches NFD filename');
+
+  // noteRenamed matches NFC/NFD paths.
+  files['renamed.md'] = noteA;
+  t.controller.showNote(nfdNote);
+  t.controller.noteRenamed('카페'.normalize('NFC') + '.md', 'renamed.md');
+  assert.ok(t.sidebar.all().some(el => el.text === 'renamed.md'));
+});
+
+test('standalone mindmap leaf overrides background core-graph session, and deleting a tag handles circular group history', async () => {
+  const t = await setup({ integrateCoreGraph: true });
+  t.controller.attach();
+  let expandedState: string[] = [];
+  const standaloneLeaf = { view: { getViewType: () => 'tag-ontology-graph' } };
+  const standaloneMM: LinkedGraph = {
+    isVisible: () => true,
+    draw() {}, paint() {}, has: () => true, focusOn() {},
+    isMindMap: () => true,
+    mindmapExpanded: () => expandedState,
+    toggleMindMapExpanded(tag: string) {
+      expandedState = expandedState.includes(tag) ? expandedState.filter(x => x !== tag) : [...expandedState, tag];
+    },
+  };
+  t.controller.link(standaloneMM);
+  t.controller.activate(standaloneLeaf);
+  t.controller.clickTag('ml', false, standaloneLeaf);
+  const expandBtn = t.sidebar.all().find(el => el.classes.has('tag-ontology-expand'))!;
+  assert.equal(expandBtn.attrs.icon, 'circle-small');
+  expandBtn.events.get('click')?.();
+  assert.deepEqual(expandedState, ['ml'], 'active standalone mindmap takes priority over background core-graph session');
+  assert.equal(expandBtn.attrs.icon, 'waypoints');
+
+  // Circular group source in history must not throw when deleting a tag.
+  const circularSource: ExplorerPanel & { self?: object } = {
+    groupNotes: () => [{ path: 'A.md', mtime: 1 }],
+    takeOut() {},
+  };
+  circularSource.self = circularSource;
+  t.controller.showGroup('ml', circularSource);
+  t.controller.clickTag('loose', false, standaloneLeaf);
+  t.sidebar.all().find(el => el.attrs['aria-label'] === 'Edit tag')!.events.get('click')?.();
+  t.click('Delete');
+  t.modals.at(-1)!.contentEl.all().find(el => el.text === 'Delete')!.events.get('click')?.();
+  await settle();
+  assert.equal(t.owner.changes.length, 1);
 });
