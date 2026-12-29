@@ -1,34 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
-import { transform } from 'esbuild';
-import * as palettes from '../src/palettes.ts';
+import { build, transform } from 'esbuild';
 import * as view from 'tag-ontology/view';
 import { DEFAULT_SETTINGS, type Settings } from '../src/settings.ts';
 
 class DomEl {
+  tagName: string;
+  ownerDocument: FakeDoc;
   children: DomEl[] = [];
   parentElement?: DomEl;
   attrs: Record<string, string> = {};
   text = '';
+  value = '';
+  css: Record<string, string> = {};
+  style: { setProperty(k: string, v: string): void };
   events = new Map<string, () => void>();
   classes: Set<string>;
-  classList: { toggle(cls: string, force?: boolean): boolean; contains(cls: string): boolean };
+  classList: {
+    add(...names: string[]): void;
+    remove(...names: string[]): void;
+    toggle(cls: string, force?: boolean): boolean;
+    contains(cls: string): boolean;
+  };
   hidden = false;
   isConnected = true;
-  win?: { ResizeObserver?: unknown };
   offsetWidth = 0;
   offsetHeight = 0;
   clientHeight = 0;
   scrollHeight = 0;
   private measure?: (el: DomEl) => void;
 
-  constructor(cls = '', measure?: (el: DomEl) => void, text = '') {
+  constructor(tagName: string, doc: FakeDoc, cls = '', measure?: (el: DomEl) => void, text = '') {
+    this.tagName = tagName;
+    this.ownerDocument = doc;
     this.classes = new Set(cls.split(/\s+/).filter(Boolean));
     this.measure = measure;
     this.text = text;
+    this.style = { setProperty: (k: string, v: string) => { this.css[k] = v; } };
     this.classList = {
+      add: (...names) => { for (const name of names) if (name) this.classes.add(name); },
+      remove: (...names) => { for (const name of names) this.classes.delete(name); },
       toggle: (name, force) => {
         const on = force ?? !this.classes.has(name);
         if (on) this.classes.add(name); else this.classes.delete(name);
@@ -38,25 +52,43 @@ class DomEl {
     };
   }
 
-  empty() { this.children = []; }
-  setAttribute(k: string, v: string) { this.attrs[k] = v; }
-  getBoundingClientRect() { return { left: 0, bottom: 0, width: 24 }; }
-  setCssProps() {}
-  addEventListener(type: string, fn: () => void) { this.events.set(type, fn); }
-  createSpan(options?: { cls?: string; text?: string }) { return this.createEl('span', options); }
-  createEl(_tag: string, options?: { cls?: string; text?: string }) {
-    const child = new DomEl(options?.cls, this.measure, options?.text);
+  get className(): string { return [...this.classes].join(' '); }
+  set className(cls: string) {
+    this.classes.clear();
+    for (const part of cls.split(/\s+/)) if (part) this.classes.add(part);
+  }
+  get textContent(): string { return this.text; }
+  set textContent(v: string) { this.text = v ?? ''; }
+  get firstChild(): DomEl | null { return this.children[0] ?? null; }
+  appendChild(child: DomEl) {
     child.parentElement = this;
     this.children.push(child);
     this.measure?.(child);
     return child;
   }
+  removeChild(child: DomEl) {
+    this.children = this.children.filter(c => c !== child);
+    child.parentElement = undefined;
+    return child;
+  }
+  empty() { this.children = []; }
+  setAttribute(k: string, v: string) { this.attrs[k] = v; }
+  getAttribute(k: string): string | null { return this.attrs[k] ?? null; }
+  removeAttribute(k: string) { delete this.attrs[k]; }
+  getBoundingClientRect() { return { left: 10, bottom: 20, top: 0, width: 24 }; }
+  addEventListener(type: string, fn: () => void) { this.events.set(type, fn); }
   all(): DomEl[] { return [this, ...this.children.flatMap(child => child.all())]; }
   querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }
   querySelectorAll(selector: string): DomEl[] {
     const names = selector.split(',').map(part => part.trim().replace(/^\./, ''));
     return this.all().slice(1).filter(el => names.some(name => el.classes.has(name)));
   }
+}
+
+interface FakeDoc {
+  defaultView: { getComputedStyle(el: DomEl): Record<string, string>; ResizeObserver?: unknown };
+  body: DomEl;
+  createElement(tag: string): DomEl;
 }
 
 function createResizeSpy() {
@@ -77,181 +109,276 @@ function createResizeSpy() {
   };
 }
 
-async function setup() {
+interface RecordedMenu {
+  items: { title: string; heading: boolean; checked: boolean; separatorBefore: boolean; icon?: string; action(): void }[];
+  position?: { x: number; y: number; width?: number; overlap?: boolean };
+  doc?: FakeDoc;
+  onHideCb?: () => void;
+}
+
+async function setup(usePopoutRo = false) {
   const ro = createResizeSpy();
+  const popoutRo = createResizeSpy();
   const styles = new WeakMap<DomEl, Record<string, string>>();
+  const doc: FakeDoc = {
+    defaultView: {
+      getComputedStyle: (el: DomEl) => styles.get(el) ?? { rowGap: '0' },
+      ResizeObserver: usePopoutRo ? popoutRo.ResizeObserver : undefined,
+    },
+    body: undefined as unknown as DomEl,
+    createElement(tag: string) { return new DomEl(tag, doc, '', measureLegend); },
+  };
+  doc.body = new DomEl('body', doc);
+
   const context = createContext({
     getComputedStyle: (el: DomEl) => styles.get(el) ?? { rowGap: '0' },
     ResizeObserver: ro.ResizeObserver,
   });
-  const code = await transform(readFileSync(new URL('../src/legend.ts', import.meta.url), 'utf8'), { loader: 'ts', target: 'es2022', format: 'esm' });
-  const menus: string[][] = [];
+  const menus: RecordedMenu[] = [];
   class Menu {
-    items: string[] = [];
-    addItem(fn: (item: { setTitle(t: string): unknown; setIsLabel(): unknown; setChecked(): unknown; setIcon(): unknown; onClick(): unknown }) => void) {
-      const item = { setTitle: (t: string) => { this.items.push(t); return item; }, setIsLabel: () => item, setChecked: () => item, setIcon: () => item, onClick: () => item };
-      fn(item); return this;
+    private record: RecordedMenu = { items: [] };
+    private nextSep = false;
+    addItem(fn: (item: {
+      setTitle(t: string): unknown;
+      setIsLabel(v: boolean): unknown;
+      setChecked(v: boolean): unknown;
+      setIcon(icon: string): unknown;
+      onClick(cb: () => void): unknown;
+    }) => void) {
+      const entry: RecordedMenu['items'][number] = { title: '', heading: false, checked: false, separatorBefore: this.nextSep, action: () => {} };
+      this.nextSep = false;
+      const item = {
+        setTitle: (t: string) => { entry.title = t; return item; },
+        setIsLabel: (v: boolean) => { entry.heading = v; return item; },
+        setChecked: (v: boolean) => { entry.checked = v; return item; },
+        setIcon: (icon: string) => { entry.icon = icon; return item; },
+        onClick: (cb: () => void) => { entry.action = cb; return item; },
+      };
+      fn(item);
+      this.record.items.push(entry);
+      return this;
     }
-    addSeparator() { return this; }
-    onHide() { return this; }
-    showAtPosition() { menus.push(this.items); }
+    addSeparator() { this.nextSep = true; return this; }
+    onHide(cb: () => void) { this.record.onHideCb = cb; return this; }
+    showAtPosition(position: RecordedMenu['position'], targetDoc?: FakeDoc) {
+      this.record.position = position;
+      this.record.doc = targetDoc;
+      menus.push(this.record);
+    }
   }
-  const module = new SourceTextModule(code.code, { context });
-  await module.link(async specifier => {
-    const exports: Record<string, unknown> = specifier === 'obsidian'
-      ? { Menu, setIcon() {}, setTooltip(el: DomEl, label: string) { el.attrs['aria-label'] = label; } }
-      : specifier === './palettes.ts'
-        ? { ...palettes }
-        : specifier === 'tag-ontology/view'
-          ? { ...view }
-          : {};
-    return new SyntheticModule(Object.keys(exports), function () { for (const [key, value] of Object.entries(exports)) this.setExport(key, value); }, { context });
+
+  const controlsBundle = await build({
+    entryPoints: [fileURLToPath(new URL('../node_modules/@tag-ontology/ui/src/controls/legend.ts', import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    target: 'es2022',
+    external: ['tag-ontology/view'],
   });
-  await module.evaluate();
-  const renderDepthLegend = (module.namespace as { renderDepthLegend: (el: DomEl, settings: Settings, actions: object) => (() => void) | undefined }).renderDepthLegend;
+  const adapterCode = await transform(readFileSync(new URL('../src/ui-adapter.ts', import.meta.url), 'utf8'), { loader: 'ts', target: 'es2022', format: 'esm' });
+  const viewMod = new SyntheticModule(Object.keys(view), function () {
+    for (const [k, v] of Object.entries(view)) this.setExport(k, v);
+  }, { context });
+  await viewMod.link(() => { throw new Error('unexpected'); });
+  await viewMod.evaluate();
+
+  const legendMod = new SourceTextModule(controlsBundle.outputFiles[0]!.text, { context });
+  await legendMod.link(specifier => {
+    if (specifier === 'tag-ontology/view') return viewMod;
+    throw new Error(`Unexpected import: ${specifier}`);
+  });
+  await legendMod.evaluate();
+
+  const adapterMod = new SourceTextModule(adapterCode.code, { context });
+  await adapterMod.link(specifier => {
+    const exports: Record<string, unknown> = specifier === 'obsidian'
+      ? {
+          Menu,
+          Platform: { isMobile: false },
+          setIcon(el: DomEl, icon: string) { el.attrs.icon = icon; },
+          setTooltip(el: DomEl, label: string, opts?: { placement?: string }) {
+            el.attrs['aria-label'] = label;
+            if (opts?.placement) el.attrs['data-tooltip-position'] = opts.placement;
+          },
+        }
+      : specifier === '@tag-ontology/ui/adapter' ? { readDefaultGraphTheme: () => ({}) }
+      : specifier === './search.ts' ? { TagSuggest: class { close() {} } }
+      : specifier === 'tag-ontology/view' ? { ...view }
+      : {};
+    return new SyntheticModule(Object.keys(exports), function () {
+      for (const [k, v] of Object.entries(exports)) this.setExport(k, v);
+    }, { context });
+  });
+  await adapterMod.evaluate();
+
+  const GraphLegend = (legendMod.namespace as {
+    GraphLegend: new(
+      el: DomEl,
+      adapter: object,
+      callbacks: { choosePalette(k: string): void; setColor(d: number, c: string): void; savePalette(): void },
+      opts?: { useAdapterMenu?: boolean },
+    ) => { render(settings: Settings): void; destroy(): void };
+  }).GraphLegend;
+  const { createObsidianGraphAdapter, syncObsidianLegendTooltips } = adapterMod.namespace as {
+    createObsidianGraphAdapter(owner: object, container?: DomEl): object;
+    syncObsidianLegendTooltips(el: DomEl): void;
+  };
 
   const measureLegend = (el: DomEl) => {
     if (el.classes.has('tag-ontology-legend-levels')) el.clientHeight = 147;
   };
-  const overlay = new DomEl('tag-ontology-overlay');
+  const overlay = new DomEl('div', doc, 'tag-ontology-overlay');
   styles.set(overlay, { rowGap: '12px' });
-  const tools = overlay.createEl('div', { cls: 'tag-ontology-tools' });
+  const tools = overlay.appendChild(new DomEl('div', doc, 'tag-ontology-tools'));
   styles.set(tools, { rowGap: '8px' });
-  const layouts = tools.createEl('div', { cls: 'tag-ontology-layouts' });
+  const layouts = tools.appendChild(new DomEl('div', doc, 'tag-ontology-layouts'));
   const buttons: DomEl[] = [];
   for (let i = 0; i < 3; i++) {
-    const b = tools.createEl('button', { cls: 'tag-ontology-icon' }); b.offsetHeight = b.offsetWidth = 34; buttons.push(b);
+    const b = tools.appendChild(new DomEl('button', doc, 'tag-ontology-icon'));
+    b.offsetHeight = b.offsetWidth = 34;
+    buttons.push(b);
   }
   for (let i = 0; i < 2; i++) {
-    const sep = tools.createEl('div', { cls: 'tag-ontology-separator' }); sep.offsetWidth = 20; sep.offsetHeight = 1;
+    const sep = tools.appendChild(new DomEl('div', doc, 'tag-ontology-separator'));
+    sep.offsetWidth = 20; sep.offsetHeight = 1;
   }
   for (let i = 0; i < 6; i++) {
-    const b = layouts.createEl('button', { cls: 'tag-ontology-icon' }); b.offsetHeight = b.offsetWidth = 34; buttons.push(b);
+    const b = layouts.appendChild(new DomEl('button', doc, 'tag-ontology-icon'));
+    b.offsetHeight = b.offsetWidth = 34;
+    buttons.push(b);
   }
-  const legend = new DomEl('tag-ontology-legend', measureLegend);
-  legend.parentElement = overlay;
-  legend.offsetHeight = 193; legend.clientHeight = 191;
-  overlay.children.push(legend);
-  const actions = overlay.createEl('div', { cls: 'tag-ontology-actions' }); actions.offsetHeight = 46;
-  const status = overlay.createEl('div', { cls: 'tag-ontology-status' }); status.offsetHeight = 16;
+  const legendEl = overlay.appendChild(new DomEl('div', doc, 'tag-ontology-legend', measureLegend));
+  legendEl.offsetHeight = 193; legendEl.clientHeight = 191;
+  const actions = overlay.appendChild(new DomEl('div', doc, 'tag-ontology-actions')); actions.offsetHeight = 46;
+  const status = overlay.appendChild(new DomEl('div', doc, 'tag-ontology-status')); status.offsetHeight = 16;
 
   const syncLegendBoxes = (saveButton: boolean, listRows: number) => {
-    const list = legend.querySelector('.tag-ontology-legend-levels');
+    const list = legendEl.querySelector('.tag-ontology-legend-levels');
     if (list) list.scrollHeight = listRows * 18.375;
     const chrome = saveButton ? 80 : 46;
-    legend.scrollHeight = (legend.hidden ? 0 : chrome - 2) + (list?.clientHeight ?? 0);
+    legendEl.scrollHeight = (legendEl.hidden ? 0 : chrome - 2) + (list?.clientHeight ?? 0);
   };
 
-  return { overlay, buttons, legend, menus, observed: ro.observed, ro, triggerResize: ro.trigger, renderDepthLegend, syncLegendBoxes };
+  const chosen: string[] = [];
+  const edited: [number, string][] = [];
+  let saved = 0;
+  const adapter = createObsidianGraphAdapter({ app: {}, native: { openNote() {} } }, overlay);
+  const legend = new GraphLegend(legendEl, adapter, {
+    choosePalette: k => { chosen.push(k); },
+    setColor: (d, c) => { edited.push([d, c]); },
+    savePalette: () => { saved++; },
+  }, { useAdapterMenu: true });
+  const render = (s: Settings) => { legend.render(s); syncObsidianLegendTooltips(legendEl); };
+
+  return {
+    doc, overlay, buttons, legendEl, legend, render, menus, ro, popoutRo, chosen, edited, saved: () => saved,
+    syncLegendBoxes,
+  };
 }
 
-test('renderDepthLegend switches overlay compact mode from measured tools, legend, and status bounds rather than a hardcoded height', async () => {
+test('GraphLegend with Obsidian adapter switches compact mode from measured overlay bounds', async () => {
   const t = await setup();
   const base: Settings = { ...DEFAULT_SETTINGS, customColors: true, hierarchyColors: true };
-  // 8 levels -> chrome 46 + listWant 147 = 193; needed = 388 + 193 + 16 + 24 = 621.
   t.overlay.clientHeight = 640;
-  t.renderDepthLegend(t.legend, base, { color() {}, choose() {}, save() {} });
+  t.render(base);
   t.syncLegendBoxes(false, 8);
-  t.renderDepthLegend(t.legend, base, { color() {}, choose() {}, save() {} });
+  t.ro.trigger();
   assert.equal(t.overlay.classList.contains('is-compact'), false, 'tall pane keeps vertical toolbar');
 
   t.overlay.clientHeight = 520;
-  t.triggerResize();
-  assert.equal(t.overlay.classList.contains('is-compact'), true, 'medium pane flips toolbar compact before crushing the 8-level legend');
+  t.ro.trigger();
+  assert.equal(t.overlay.classList.contains('is-compact'), true, 'medium pane compacts before crushing the 8-level legend');
 
-  // With the legend off, bottom need drops to actions (46): needed = 388 + 46 + 16 + 24 = 474 <= 520.
-  t.renderDepthLegend(t.legend, { ...base, hierarchyColors: false }, { color() {}, choose() {}, save() {} });
-  assert.equal(t.overlay.classList.contains('is-compact'), false, 'same pane height keeps vertical toolbar when legend is hidden');
+  t.render({ ...base, hierarchyColors: false });
+  assert.equal(t.overlay.classList.contains('is-compact'), false, 'hiding legend keeps vertical toolbar at 520px');
 
   t.overlay.clientHeight = 460;
-  t.triggerResize();
-  assert.equal(t.overlay.classList.contains('is-compact'), true, 'hiding legend still compacts below 474px');
+  t.ro.trigger();
+  assert.equal(t.overlay.classList.contains('is-compact'), true);
 
-  // Turning off 3 layout buttons lowers toolsNeed from 388 to 262: 262 + 46 + 16 + 24 = 348 <= 460.
   for (const button of t.buttons.slice(0, 3)) button.hidden = true;
-  t.triggerResize();
-  assert.equal(t.overlay.classList.contains('is-compact'), false, 'fewer enabled modes shrink vertical toolbar threshold dynamically');
+  t.ro.trigger();
+  assert.equal(t.overlay.classList.contains('is-compact'), false);
   for (const button of t.buttons.slice(0, 3)) button.hidden = false;
 
-  // Small 3-level palette shrinks legendNeed (~101px), keeping vertical toolbar in a 540px pane where 8 levels compact.
   const shortPalette = ['#112233', '#445566', '#778899'];
   t.overlay.clientHeight = 540;
-  t.renderDepthLegend(t.legend, { ...base, hierarchyPalette: shortPalette }, { color() {}, choose() {}, save() {} });
+  t.render({ ...base, hierarchyPalette: shortPalette });
   t.syncLegendBoxes(false, 3);
-  t.triggerResize();
-  assert.equal(t.overlay.classList.contains('is-compact'), false, 'shorter palettes need less vertical room before compacting');
-
-  // Huge 16-level palette caps legend target height at 8 rows so tall panes scroll instead of forcing top toolbar.
-  const longPalette = Array.from({ length: 16 }, () => '#112233');
-  t.overlay.clientHeight = 640;
-  t.renderDepthLegend(t.legend, { ...base, hierarchyPalette: longPalette }, { color() {}, choose() {}, save() {} });
-  t.syncLegendBoxes(false, 16);
-  t.triggerResize();
+  t.ro.trigger();
   assert.equal(t.overlay.classList.contains('is-compact'), false);
 
-  // Even when a clipped container leaves list.clientHeight at 0, chrome + save button (80px) keeps threshold accurate.
-  t.renderDepthLegend(t.legend, { ...base, hierarchyPalettePreset: 'custom', customHierarchyPalette: base.hierarchyPalette }, { color() {}, choose() {}, save() {} });
-  const list = t.legend.querySelector('.tag-ontology-legend-levels')!;
-  list.clientHeight = 0; t.legend.offsetHeight = 46; t.legend.clientHeight = 44;
+  const longPalette = Array.from({ length: 16 }, () => '#112233');
+  t.overlay.clientHeight = 640;
+  t.render({ ...base, hierarchyPalette: longPalette });
+  t.syncLegendBoxes(false, 16);
+  t.ro.trigger();
+  assert.equal(t.overlay.classList.contains('is-compact'), false);
+
+  t.render({ ...base, hierarchyPalettePreset: 'custom', customHierarchyPalette: base.hierarchyPalette });
+  const list = t.legendEl.querySelector('.tag-ontology-legend-levels')!;
+  list.clientHeight = 0; t.legendEl.offsetHeight = 46; t.legendEl.clientHeight = 44;
   t.syncLegendBoxes(true, 8);
-  t.overlay.clientHeight = 640; // needed = 388 + (80 + 147) + 16 + 24 = 655 > 640
-  t.triggerResize();
+  t.overlay.clientHeight = 640;
+  t.ro.trigger();
   assert.equal(t.overlay.classList.contains('is-compact'), true);
-  assert.equal(t.observed.length, 4, 'observer registers overlay, tools, layouts, and status once without duplicates');
+  assert.equal(t.ro.observed.length, 4);
+  t.legend.destroy();
+  assert.deepEqual(t.ro.counts(), { observers: 1, disconnects: 1 });
 });
 
-test('renderDepthLegend returns a stop cleanup, ignores disconnected callbacks, and uses popout ResizeObserver', async () => {
+test('GraphLegend uses popout ResizeObserver, native Menu with headings/checkmarks/doc, and Korean tooltips', async () => {
   const base: Settings = { ...DEFAULT_SETTINGS, customColors: true, hierarchyColors: true };
-  const actions = { color() {}, choose() {}, save() {} };
-  const t = await setup();
-
-  t.overlay.clientHeight = 300;
-  const stop = t.renderDepthLegend(t.legend, base, actions);
-  assert.equal(typeof stop, 'function');
-  assert.deepEqual(t.ro.counts(), { observers: 1, disconnects: 0 });
-  assert.equal(t.observed.length, 4);
-
-  t.overlay.classList.toggle('is-compact', false);
-  t.overlay.isConnected = false;
-  t.triggerResize();
-  assert.equal(t.overlay.classList.contains('is-compact'), false, 'skips resize work when overlay is disconnected');
-
-  t.overlay.isConnected = true;
-  stop?.();
-  assert.deepEqual(t.ro.counts(), { observers: 1, disconnects: 1 });
-  assert.equal(t.renderDepthLegend(t.legend, base, actions) !== stop, true, 're-attaching creates a new observer after stop');
-  assert.deepEqual(t.ro.counts(), { observers: 2, disconnects: 1 });
-  assert.equal(t.observed.length, 8);
-
-  const popout = await setup();
-  const popoutRo = createResizeSpy();
-  popout.overlay.win = { ResizeObserver: popoutRo.ResizeObserver };
+  const popout = await setup(true);
   popout.overlay.clientHeight = 300;
-  const stopPopout = popout.renderDepthLegend(popout.legend, base, actions);
+  popout.render(base);
   assert.deepEqual(popout.ro.counts(), { observers: 0, disconnects: 0 });
-  assert.deepEqual(popoutRo.counts(), { observers: 1, disconnects: 0 });
-  assert.equal(popoutRo.observed.length, 4);
+  assert.deepEqual(popout.popoutRo.counts(), { observers: 1, disconnects: 0 });
 
   popout.overlay.classList.toggle('is-compact', false);
-  popoutRo.trigger();
+  popout.overlay.isConnected = false;
+  popout.popoutRo.trigger();
+  assert.equal(popout.overlay.classList.contains('is-compact'), false, 'ignores disconnected overlay');
+  popout.overlay.isConnected = true;
+  popout.popoutRo.trigger();
   assert.equal(popout.overlay.classList.contains('is-compact'), true);
 
-  stopPopout?.();
-  assert.deepEqual(popoutRo.counts(), { observers: 1, disconnects: 1 });
+  const pickerBtn = popout.legendEl.querySelector('.tag-ontology-legend-palette')!;
+  assert.equal(pickerBtn.attrs['aria-expanded'], 'false');
+  pickerBtn.events.get('click')?.();
+  assert.equal(pickerBtn.attrs['aria-expanded'], 'true');
+  const menu = popout.menus.at(-1)!;
+  assert.equal(menu.doc, popout.doc, 'passes popout ownerDocument to Menu.showAtPosition');
+  assert.deepEqual(JSON.parse(JSON.stringify(menu.position)), { x: 10, y: 20, width: 24, overlap: true });
+  assert.ok(menu.items.some(item => item.heading), 'renders group headings with setIsLabel');
+  assert.equal(menu.items.filter(item => item.checked).length, 1, 'marks the active palette checked');
+  assert.ok(menu.items.some(item => item.separatorBefore && item.icon === 'bookmark-plus'));
+  menu.onHideCb?.();
+  assert.equal(pickerBtn.attrs['aria-expanded'], 'false');
+
+  // Swatch hover suppresses parent tooltip while picker omits aria-label.
+  const swatchPicker = popout.legendEl.querySelector('.tag-ontology-legend-picker')!;
+  assert.equal(swatchPicker.attrs['aria-label'], undefined);
+  swatchPicker.events.get('mouseover')?.();
+  assert.equal(popout.legendEl.attrs['aria-label'], undefined);
+  swatchPicker.events.get('mouseout')?.();
+  assert.equal(popout.legendEl.attrs['aria-label'], 'Hierarchy depth colors');
 
   try {
     view.setLocale('ko');
     const custom: Settings = { ...base, hierarchyPalettePreset: 'custom', workingPaletteSource: '', customHierarchyPalette: ['#111111', '#222222'], hierarchyPalette: ['#111111', '#222222'] };
-    t.renderDepthLegend(t.legend, custom, actions);
-    assert.equal(t.legend.attrs['aria-label'], '계층 깊이 색상');
-    assert.equal(t.legend.attrs['aria-description'], '루트는 0단계입니다. 1단계 이상은 마지막 색상을 사용합니다.');
-    const paletteBtn = t.legend.querySelector('.tag-ontology-legend-palette')!;
-    assert.equal(paletteBtn.attrs['aria-label'], '팔레트: 작업 사본 · 저장 안 됨');
-    paletteBtn.events.get('click')?.();
-    assert.ok(t.menus.at(-1)!.includes('사본 저장…'));
-    assert.equal(t.legend.querySelector('.tag-ontology-legend-save')!.attrs['aria-label'], '팔레트를 다른 이름으로 저장…');
-    assert.deepEqual(JSON.parse(JSON.stringify(t.legend.querySelectorAll('.tag-ontology-sr').map(el => el.text))), ['루트 · 0', '1단계 이상']);
+    popout.render(custom);
+    assert.equal(popout.legendEl.attrs['aria-label'], '계층 깊이 색상');
+    assert.equal(popout.legendEl.attrs['aria-description'], '루트는 0단계입니다. 1단계 이상은 마지막 색상을 사용합니다.');
+    const koPicker = popout.legendEl.querySelector('.tag-ontology-legend-palette')!;
+    assert.equal(koPicker.attrs['aria-label'], '팔레트: 작업 사본 · 저장 안 됨');
+    koPicker.events.get('click')?.();
+    assert.ok(popout.menus.at(-1)!.items.some(item => item.title === '사본 저장…'));
+    assert.equal(popout.legendEl.querySelector('.tag-ontology-legend-save')!.attrs['aria-label'], '팔레트를 다른 이름으로 저장…');
+    assert.deepEqual(JSON.parse(JSON.stringify(popout.legendEl.querySelectorAll('.tag-ontology-sr').map(el => el.text))), ['루트 · 0', '1단계 이상']);
   } finally {
     view.setLocale('en');
+    popout.legend.destroy();
   }
+  assert.deepEqual(popout.popoutRo.counts(), { observers: 1, disconnects: 1 });
 });

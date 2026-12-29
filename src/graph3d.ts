@@ -1,14 +1,13 @@
-import { Component, ItemView, setIcon, setTooltip, type WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, setTooltip, type WorkspaceLeaf } from 'obsidian';
 import { readDefaultGraphTheme, type GraphHostAdapter } from '@tag-ontology/ui/adapter';
-import { GraphControls } from '@tag-ontology/ui/controls';
+import { GraphControls, GraphLegend } from '@tag-ontology/ui/controls';
 import { ForceGraph3DCanvas } from '@tag-ontology/ui/graph3d';
-import { t, type NativeData, type StringMessageKey } from 'tag-ontology/view';
+import { t, type NativeData } from 'tag-ontology/view';
 import { applySettingsPatch, applyStatePatch, sharedGraphState, type Sync3dChange } from './controls3d.ts';
-import { graphModeBar } from './graph-modes.ts';
-import { renderDepthLegend } from './legend.ts';
+import { GRAPH_TOGGLES, graphModeBar, overlayIconButton, type ToggleKey } from './graph-modes.ts';
 import type TagOntologyPlugin from './main.ts';
 import type { LinkedGraph } from './native.ts';
-import { createObsidianGraphAdapter } from './ui-adapter.ts';
+import { createObsidianGraphAdapter, syncObsidianLegendTooltips } from './ui-adapter.ts';
 
 export const VIEW_3D = 'tag-ontology-3d';
 
@@ -23,14 +22,9 @@ export class Graph3DView extends ItemView {
     this.canvas = this.addChild(new Graph3DCanvas(this.contentEl, this.owner, this.leaf));
     this.canvas.setVisible(true); await this.canvas.open();
   }
+  onResize() { this.canvas?.onResize(); }
   onClose() { if (this.canvas) this.removeChild(this.canvas); return Promise.resolve(); }
 }
-
-type ToggleKey = 'showNotes' | 'showRelated';
-const TOGGLES: readonly [ToggleKey, string, StringMessageKey][] = [
-  ['showNotes', 'file-text', 'graph.toggle.notes'],
-  ['showRelated', 'link', 'graph.toggle.related'],
-];
 
 // Thin Obsidian host wrapper around the shared `@tag-ontology/ui/graph3d` canvas.
 // Layers the same shared state and settings panel as the 2D graph, through NativeGraphs.
@@ -39,7 +33,8 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
   private adapter?: GraphHostAdapter;
   private controlsPanel?: GraphControls;
   private status?: HTMLElement;
-  private legend?: HTMLElement;
+  private legend?: GraphLegend;
+  private legendEl?: HTMLElement;
   private recenter?: HTMLElement;
   private toggles: Partial<Record<ToggleKey, HTMLElement>> = {};
   private labels: (() => void)[] = [];
@@ -83,54 +78,70 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
     const recenter = this.recenter = overlay.createDiv('tag-ontology-recenter');
     recenter.hidden = true;
     this.labels = [];
-    this.legend = overlay.createDiv('tag-ontology-legend');
-    const stopLegend = this.drawLegend();
-    this.register(() => stopLegend?.());
+    const legendEl = this.legendEl = overlay.createDiv('tag-ontology-legend');
+    this.legend = new GraphLegend(legendEl, adapter, {
+      setColor: (depth, color) => { void this.owner.setPaletteColor(depth, color); },
+      choosePalette: key => { void this.owner.choosePalette(key); },
+      savePalette: () => this.owner.promptSavePalette(),
+    }, { useAdapterMenu: true });
+    this.legend.render(this.owner.settings);
+    syncObsidianLegendTooltips(legendEl);
     this.status = overlay.createDiv('tag-ontology-status');
     this.status.setAttribute('role', 'status');
 
-    this.button(actions, 'chevrons-down-up', () => t('graph.collapseAll'), () => native.collapseAll(this.leaf), 'top');
-    this.button(actions, 'chevrons-up-down', () => t('graph.expandAll'), () => native.expandAll(this.leaf), 'top');
-    this.button(actions, 'scan', () => t('graph.fit'), () => this.fit(), 'top');
-    this.button(recenter, 'locate-fixed', () => t('graph.centerSelected'), () => {
+    overlayIconButton(actions, 'chevrons-down-up', () => t('graph.collapseAll'), () => native.collapseAll(this.leaf), this.labels, 'top');
+    overlayIconButton(actions, 'chevrons-up-down', () => t('graph.expandAll'), () => native.expandAll(this.leaf), this.labels, 'top');
+    overlayIconButton(actions, 'scan', () => t('graph.fit'), () => this.fit(), this.labels, 'top');
+    overlayIconButton(recenter, 'locate-fixed', () => t('graph.centerSelected'), () => {
       const tag = native.selectedTag;
       if (tag) this.focusOn(tag);
-    }, 'top');
+    }, this.labels, 'top');
 
-    for (const [key, icon] of TOGGLES) {
-      this.toggles[key] = this.button(tools, icon, undefined, () => native.toggleFilter(key));
+    for (const [key, icon] of GRAPH_TOGGLES) {
+      this.toggles[key] = overlayIconButton(tools, icon, undefined, () => native.toggleFilter(key), this.labels);
       this.toggles[key].addClass('tag-ontology-toggle');
     }
     this.syncToggles();
     tools.createDiv('tag-ontology-separator');
-    this.button(tools, 'book-open-check', () => t('graph.dictionaryCheck'), () => native.checkDictionary());
+    overlayIconButton(tools, 'book-open-check', () => t('graph.dictionaryCheck'), () => native.checkDictionary(), this.labels);
     tools.createDiv('tag-ontology-separator');
     this.syncModes = graphModeBar(tools, this.owner, this.leaf);
 
     const change3d = (changes: Sync3dChange[]) => {
       this.owner.saveStateSoon();
-      for (const kind of changes) {
-        this.sync3d(kind);
-        this.owner.native.sync3d?.(this, kind);
-      }
+      if (!changes.length) return;
+      const canonical = changes.includes('reset') ? 'reset' : changes.includes('filters') ? 'filters' : changes[0];
+      this.sync3d(canonical);
+      this.owner.native.sync3d?.(this, canonical);
     };
     this.controlsPanel = new GraphControls(root, adapter, {
       onPatch: patch => change3d(applyStatePatch(this.owner.settings, patch)),
-      onSettingsPatch: patch => change3d(applySettingsPatch(this.owner.settings, patch)),
+      onSettingsPatch: patch => {
+        const changes = applySettingsPatch(this.owner.settings, patch);
+        change3d(changes);
+        if (changes.includes('tagSizing')) this.owner.native.reweight2d?.();
+        if (changes.includes('focus')) this.owner.native.repaint2d?.();
+      },
     }, { showVaultFilters: true });
     this.syncControls();
 
     this.owner.native.link(this);
     this.registerEvent(this.app.workspace.on('css-change', () => this.recolor()));
-    // Obsidian's accent color setting only rewrites the accent variables on <body>, with no css-change, so <body> is watched too.
-    const accentWatch = new MutationObserver(() => this.recolor());
-    accentWatch.observe(this.contentEl.doc.body, { attributes: true, attributeFilter: ['style'] });
-    this.register(() => accentWatch.disconnect());
+    // Popout windows need their own body observer; main window accent updates flow through native.recolor().
+    if (typeof MutationObserver === 'function' && (typeof document === 'undefined' || this.contentEl.doc !== document)) {
+      const accentWatch = new MutationObserver(() => this.recolor());
+      accentWatch.observe(this.contentEl.doc.body, { attributes: true, attributeFilter: ['style'] });
+      this.register(() => accentWatch.disconnect());
+    }
 
     if (this.visible) this.inner.setVisible(true);
     this.status.textContent = this.inner.statusText();
     this.draw('refresh');
     return Promise.resolve();
+  }
+
+  onResize(): void {
+    this.flushPending();
   }
 
   setVisible(visible: boolean): void {
@@ -145,7 +156,7 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
 
   isVisible(): boolean { return this.visible && (this.contentEl.isShown?.() ?? true); }
 
-  private flushPending(): void {
+  flushPending(): void {
     if (!this.isVisible()) return;
     if (this.pendingDraw) {
       const operation = this.pendingDraw;
@@ -159,6 +170,9 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
 
   onunload(): void {
     this.owner.native.unlink(this);
+    this.legend?.destroy();
+    this.legend = undefined;
+    this.legendEl = undefined;
     this.inner?.destroy();
     this.inner = undefined;
     this.controlsPanel?.destroy();
@@ -173,15 +187,6 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
     this.contentEl.empty();
   }
 
-  private drawLegend() {
-    if (!this.legend) return;
-    return renderDepthLegend(this.legend, this.owner.settings, {
-      color: (depth, color) => { void this.owner.setPaletteColor(depth, color); },
-      choose: key => { void this.owner.choosePalette(key); },
-      save: () => this.owner.promptSavePalette(),
-    });
-  }
-
   draw(operation: string): void {
     this.syncModes();
     this.syncControls();
@@ -192,7 +197,8 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
     }
     const inner = this.inner, adapter = this.adapter, model = this.owner.model, settings = this.owner.settings;
     if (!inner || !adapter) return;
-    this.drawLegend();
+    this.legend?.render(settings);
+    if (this.legendEl) syncObsidianLegendTooltips(this.legendEl);
     if (!model) {
       if (this.status) this.status.textContent = inner.statusText();
       return;
@@ -230,6 +236,8 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
   focusOn(tag: string): void { this.inner?.focusOn(tag); }
   fit(): void { this.inner?.fit(); }
 
+  refreshTheme(): void { this.recolor(); }
+
   sync3d(change: Sync3dChange): void {
     this.syncControls();
     const op = change === 'filters' || change === 'reset' ? 'refresh' : 'settings';
@@ -244,7 +252,8 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
     for (const update of this.labels) update();
     this.syncModes();
     this.syncToggles();
-    this.drawLegend();
+    this.legend?.render(this.owner.settings);
+    if (this.legendEl) syncObsidianLegendTooltips(this.legendEl);
     this.controlsPanel?.refreshLocale();
     this.inner?.refreshLocale();
   }
@@ -271,7 +280,7 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
 
   private syncToggles(): void {
     const settings = this.owner.settings;
-    for (const [key, , label] of TOGGLES) {
+    for (const [key, , label] of GRAPH_TOGGLES) {
       const button = this.toggles[key];
       if (!button) continue;
       const on = settings[key];
@@ -279,17 +288,5 @@ export class Graph3DCanvas extends Component implements LinkedGraph {
       button.setAttribute('aria-pressed', String(on));
       setTooltip(button, t(on ? 'graph.toggleShown' : 'graph.toggleHidden', { name: t(label) }), { placement: 'right' });
     }
-  }
-
-  private button(parent: HTMLElement, icon: string, label: (() => string) | undefined, action: () => void, placement: 'right' | 'top' = 'right') {
-    const button = parent.createEl('button', { cls: 'clickable-icon tag-ontology-icon' });
-    setIcon(button, icon);
-    if (label) {
-      const sync = () => setTooltip(button, label(), { placement });
-      sync();
-      this.labels.push(sync);
-    }
-    button.addEventListener('click', action);
-    return button;
   }
 }

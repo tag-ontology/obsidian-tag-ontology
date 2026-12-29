@@ -3,6 +3,12 @@ import { getLocale, t, type StringMessageKey } from 'tag-ontology/view';
 import type TagOntologyPlugin from './main.ts';
 import type { Settings } from './settings.ts';
 
+export type ToggleKey = 'showNotes' | 'showRelated';
+export const GRAPH_TOGGLES: readonly [ToggleKey, string, StringMessageKey][] = [
+  ['showNotes', 'file-text', 'graph.toggle.notes'],
+  ['showRelated', 'link', 'graph.toggle.related'],
+];
+
 export type GraphMode = Settings['layout'] | '3d' | 'explorer';
 export const GRAPH_MODES: [GraphMode, string, StringMessageKey][] = [
   ['force', 'share-2', 'graph.mode.force'], ['mindmap', 'brain-circuit', 'graph.mode.mindmap'],
@@ -14,6 +20,25 @@ const FLAGS = { '3d': 'enable3d', explorer: 'enableExplorer', tree: 'enableTree'
 // Force and mind map are always on; the other modes each have a setting.
 export function modeEnabled(settings: Settings, mode: GraphMode): boolean {
   return !(mode in FLAGS) || settings[FLAGS[mode as keyof typeof FLAGS]];
+}
+
+export function overlayIconButton(
+  parent: HTMLElement,
+  icon: string,
+  label: (() => string) | undefined,
+  action: () => void,
+  labels: (() => void)[],
+  placement: 'right' | 'top' = 'right',
+): HTMLElement {
+  const button = parent.createEl('button', { cls: 'clickable-icon tag-ontology-icon', attr: { type: 'button' } });
+  setIcon(button, icon);
+  if (label) {
+    const sync = () => { setTooltip(button, label(), { placement }); };
+    sync();
+    labels.push(sync);
+  }
+  button.addEventListener('click', action);
+  return button;
 }
 
 export function graphModeBar(parent: HTMLElement, owner: TagOntologyPlugin, leaf: WorkspaceLeaf): () => void {
