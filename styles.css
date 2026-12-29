@@ -210,10 +210,15 @@ button.tag-ontology-open-graph:hover {
 .tag-ontology-2d { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--background-primary); }
 .tag-ontology-2d-stage { position: absolute; inset: 0; touch-action: none; }
 .tag-ontology-2d.is-pointing { cursor: pointer; }
-.force-graph-container canvas { display: block; user-select: none; outline: none; }
-.force-graph-container .clickable { cursor: pointer; }
-.force-graph-container .grabbable { cursor: grab; }
-.force-graph-container .grabbable:active { cursor: grabbing; }
+.force-graph-container canvas,
+.scene-container canvas { display: block; user-select: none; outline: none; }
+.force-graph-container .clickable,
+.scene-container .clickable { cursor: pointer; }
+.force-graph-container .grabbable,
+.scene-container .grabbable { cursor: grab; }
+.force-graph-container .grabbable:active,
+.scene-container .grabbable:active { cursor: grabbing; }
+.__________cytoscape_container { position: relative; }
 .graph-controls.tag-ontology-graph-controls { z-index: 3; }
 .graph-controls.tag-ontology-graph-controls button.graph-controls-button {
   background: none;
@@ -280,16 +285,3 @@ body.is-mobile .tag-ontology-mindmap-node .tag-ontology-mindmap-toggle { width: 
     var(--slider-track-background, var(--background-modifier-border)) 100%
   );
 }
-
-/* Depth legend palette popover menu */
-.tag-ontology-menu {
-  position: fixed; z-index: 20; min-width: 180px; max-width: 280px; max-height: 60vh; overflow-y: auto;
-  padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: 6px;
-  background: var(--background-secondary); color: var(--text-normal);
-  box-shadow: 0 4px 18px #00000033; font-size: var(--font-ui-small); pointer-events: auto;
-}
-.tag-ontology-menu-group { padding: 4px 8px 2px; font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); color: var(--text-muted); }
-.tag-ontology-menu-sep { height: 1px; margin: 4px 0; background: var(--background-modifier-border); }
-.tag-ontology-menu-item { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 5px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
-.tag-ontology-menu-item:hover, .tag-ontology-menu-item:focus-visible { background: var(--background-modifier-hover); outline: none; }
-.tag-ontology-menu-check { width: 14px; text-align: center; color: var(--interactive-accent); flex: none; }
