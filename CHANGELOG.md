@@ -4,6 +4,10 @@ All notable changes to **Tag Ontology** for Obsidian are documented in this file
 
 ## Unreleased
 
+## 1.3.0 — 2027-01-02
+
+Adds live alias collision warnings, alias counting guidance, and cycle-prevention hints, and excludes aliases from unregistered tag suggestions. Built on `tag-ontology` `0.11.0` and `@tag-ontology/ui` `0.2.1`. Requires Obsidian `1.7.2+` (desktop & mobile).
+
 ### Added
 
 - **Alias collision warnings:** Warn live in the tag edit form when an alias matches an existing canonical tag, another tag's alias, or duplicates another alias on the same tag (without blocking Save).
@@ -14,6 +18,8 @@ All notable changes to **Tag Ontology** for Obsidian are documented in this file
 
 - **Alias candidates in Dictionary check and New tag:** Exclude tags that match an existing alias from the "Not in dictionary" section and New tag suggestions so they appear only under the alias section.
 - **Kebab-case error message:** Clarified that kebab-case restricts names to ASCII `a–z`, `0–9`, and `-` and pointed to the setting to turn off for other scripts.
+
+[Full changelog](https://github.com/tag-ontology/obsidian-tag-ontology/compare/1.2.0...1.3.0)
 
 ## 1.2.0 — 2026-12-29
 
