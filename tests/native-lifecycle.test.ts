@@ -1856,7 +1856,7 @@ test('with kebab-case names on, the form refuses other new and renamed names', a
   t.click('#cs'); t.click('Edit tag');
   type(field(t, 'Name'), 'MachineLearning');
   assert.equal(button(t, 'Save').disabled, true);
-  assert.ok(t.sidebar.all().some(el => el.text === 'Use lowercase letters and digits joined by hyphens (kebab-case tag names are on in settings).'));
+  assert.ok(t.sidebar.all().some(el => el.text === 'Use ASCII lowercase letters (a–z), digits (0–9), and hyphens (-). Turn off "Kebab-case tag names" in settings to allow other scripts.'));
   type(field(t, 'Name'), 'machine-learning');
   assert.equal(button(t, 'Save').disabled, false);
 });
@@ -3068,4 +3068,56 @@ test('standalone mindmap leaf overrides background core-graph session, and delet
   t.modals.at(-1)!.contentEl.all().find(el => el.text === 'Delete')!.events.get('click')?.();
   await settle();
   assert.equal(t.owner.changes.length, 1);
+});
+
+test('alias collisions warn live before saving while still allowing Save', async () => {
+  const t = await setup();
+  t.search('ml');
+  t.click('Edit tag');
+  t.click('Add an alias');
+  const aliasInput = t.sidebar.all().find(el => el.attrs.placeholder === 'Add an alias')!;
+  type(aliasInput, 'cs');
+  const warn = byClass(t, 'tag-ontology-warning')!;
+  assert.equal(warn.hidden, false);
+  assert.ok(warn.all().some(el => el.text.includes('#cs')));
+  assert.equal(button(t, 'Save').disabled, false);
+});
+
+test('alias-tagged notes are excluded from New tag candidates and Not in dictionary, and shown on tag detail', async () => {
+  const dict: RawDictionary = {
+    cat: { description: 'Cat', broader: ['mammal'], aliases: ['feline'] },
+    mammal: { description: 'Mammal', broader: [] },
+  };
+  const t = await setup();
+  t.controller.attach();
+  t.owner.raw = dict;
+  t.owner.model = new Ontology(dict, [{ path: 'A.md', tags: ['feline'] }, { path: 'B.md', tags: ['unreg'] }]);
+  t.owner.usage = coreModule.usage(dict, [{ path: 'A.md', tags: ['feline'] }, { path: 'B.md', tags: ['unreg'] }]);
+  t.controller.refresh();
+  t.search('cat');
+  assert.ok(t.sidebar.all().some(el => el.text.includes('1 note uses an alias')));
+  t.click('Dictionary check');
+  assert.ok(t.sidebar.all().some(el => el.text.includes('Not in dictionary (1)')));
+  assert.ok(t.sidebar.all().some(el => el.text.includes('Written as an alias or in another case (1)')));
+  t.click('New tag');
+  const nameSuggest = t.suggests.filter(s => s.input.attrs['aria-label'] === 'Name').at(-1)!;
+  assert.deepEqual(nameSuggest.source('').map(s => s.tag), ['unreg']);
+});
+
+test('parent and child pickers explain why cyclic selections are excluded', async () => {
+  const t = await setup();
+  t.search('ml');
+  t.click('Edit tag');
+  t.click('Add a parent');
+  const parentInput = t.sidebar.all().find(el => el.attrs.placeholder === 'Add a parent')!;
+  type(parentInput, 'dl');
+  const parentHint = t.sidebar.all().find(el => el.classes.has('tag-ontology-hint') && el.attrs.role === 'status')!;
+  assert.equal(parentHint.hidden, false);
+  assert.match(parentHint.text, /descendant|cycle/i);
+  t.click('Add a child');
+  const childInput = t.sidebar.all().find(el => el.attrs.placeholder === 'Add a child')!;
+  type(childInput, 'cs');
+  const childHint = t.sidebar.all().find(el => el.classes.has('tag-ontology-hint') && el.attrs.role === 'status')!;
+  assert.equal(childHint.hidden, false);
+  assert.match(childHint.text, /ancestor|cycle/i);
 });
