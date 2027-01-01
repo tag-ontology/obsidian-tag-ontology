@@ -2,6 +2,8 @@ import { Modal, Notice, TFile, setIcon, setTooltip, type App, type WorkspaceLeaf
 import { draftOf, emptyDraft, normalizeName, type Change, type Draft, type Ontology, type RawDictionary } from 'tag-ontology';
 import {
   TAKE_OUT,
+  aliasCollisionMessages,
+  aliasTaggedNotes,
   ancestorsToExpand,
   deleteLines,
   getLocale,
@@ -10,6 +12,7 @@ import {
   letterGroups,
   nameProblem as checkNameProblem,
   nameSuggestions,
+  pickerExclusionHint,
   pickerSuggestions,
   pruneExpanded,
   relativeTime,
@@ -586,7 +589,14 @@ export class NativeGraphs {
     const { customColors, titleAccent } = this.owner.settings;
     header.createEl('h3', { text: tag, cls: customColors && titleAccent ? 'tag-ontology-accent' : undefined });
     panel.createEl('p', { text: entry.description });
-    if (entry.aliases.length) panel.createEl('p', { text: entry.aliases.join(' · '), cls: 'tag-ontology-muted' });
+    if (entry.aliases.length) {
+      panel.createEl('p', { text: entry.aliases.join(' · '), cls: 'tag-ontology-muted' });
+      const aliasNotes = aliasTaggedNotes(model, tag).length;
+      panel.createEl('p', {
+        text: aliasNotes > 0 ? tPlural('sidebar.aliasNotesHint', aliasNotes, { tag }) : t('sidebar.aliasCountHint', { tag }),
+        cls: 'tag-ontology-muted tag-ontology-alias-hint',
+      });
+    }
     const counts = model.counts(tag), related = model.related(tag);
     panel.createEl('h4', { text: t('sidebar.directAndRollup', { direct: counts.direct, rollup: counts.rollup }) });
     for (const [key, label, tags] of [
@@ -694,15 +704,20 @@ export class NativeGraphs {
       if (rest) summary.appendText(rest);
     };
 
-    const unregSection = section('check:unregistered', t('sidebar.notInDict', { count: model.unregistered.size }));
+    const aliasSet = new Set([...model.entries.values()].flatMap(entry => entry.aliases.map(foldTag)));
+    const unregistered = found
+      ? found.unregistered
+      : [...model.unregistered]
+          .filter(([tag]) => !aliasSet.has(foldTag(tag)))
+          .map(([tag, notes]) => ({ tag, notes, similar: [] as string[] }));
+    const unregSection = section('check:unregistered', t('sidebar.notInDict', { count: unregistered.length }));
     unregSection.createEl('p', { text: t('sidebar.checkIntro'), cls: 'tag-ontology-muted' });
-    for (const [tag, paths] of model.unregistered) {
+    for (const { tag, notes: paths, similar } of unregistered) {
       const summaryText = tPlural('sidebar.unregisteredSummary', paths.length, { tag });
       const details = this.details(unregSection, `unregistered:${tag}`, summaryText);
       renderTagSummary(details, summaryText, [{ name: tag, inDict: false }]);
       addInlineAction(details, 'plus', t('sidebar.addToDict'), () => this.startNew(tag));
-      const similar = found?.unregistered.find(item => item.tag === tag)?.similar;
-      if (similar?.length) details.createEl('p', { text: t('sidebar.similar', { tags: similar.map(name => '#' + name).join(', ') }), cls: 'tag-ontology-muted' });
+      if (similar.length) details.createEl('p', { text: t('sidebar.similar', { tags: similar.map(name => '#' + name).join(', ') }), cls: 'tag-ontology-muted' });
       this.noteLinks(details, paths);
     }
     if (found) {
@@ -889,22 +904,28 @@ export class NativeGraphs {
       description.value = draft.description;
       description.addEventListener('input', () => { draft.description = description.value; this.syncForm(); });
     };
+    let aliasWarn: HTMLElement | undefined;
     const aliases = () => {
       form.createEl('label', { text: t('sidebar.aliases') });
       const list = this.chips(form, draft.aliases, item => item, item => { draft.aliases = draft.aliases.filter(a => a !== item); });
       const aliasPlaceholder = t('sidebar.addAlias');
-      if (!this.opener(list, 'aliases', aliasPlaceholder)) return;
-      const alias = form.createEl('input', { type: 'text', attr: { placeholder: aliasPlaceholder } });
-      alias.value = mode.alias ?? '';
-      alias.addEventListener('input', () => { mode.alias = alias.value; this.syncForm(); });
-      alias.addEventListener('keydown', e => {
-        const value = alias.value.trim();
-        if (e.key !== 'Enter' || e.isComposing || !value) return;
-        if (!draft.aliases.includes(value)) draft.aliases = [...draft.aliases, value];
-        mode.alias = '';
-        this.drawForm();
-      });
-      if (focusInput) alias.focus();
+      const open = this.opener(list, 'aliases', aliasPlaceholder);
+      if (open) {
+        const alias = form.createEl('input', { type: 'text', attr: { placeholder: aliasPlaceholder } });
+        alias.value = mode.alias ?? '';
+        alias.addEventListener('input', () => { mode.alias = alias.value; this.syncForm(); });
+        alias.addEventListener('keydown', e => {
+          const value = alias.value.trim();
+          if (e.key !== 'Enter' || e.isComposing || !value) return;
+          if (!draft.aliases.includes(value)) draft.aliases = [...draft.aliases, value];
+          mode.alias = '';
+          this.drawForm();
+        });
+        if (focusInput) alias.focus();
+      }
+      aliasWarn = form.createDiv('tag-ontology-warning');
+      aliasWarn.setAttribute('role', 'status');
+      aliasWarn.hidden = true;
     };
     const facet = () => {
       const facetLabel = t('sidebar.facet');
@@ -949,6 +970,12 @@ export class NativeGraphs {
         : renamedWithNotes && !mode.updateNotes ? tPlural('sidebar.renameKeepWarning', notes, { tag }) : '';
       note.toggleClass('tag-ontology-error', !!error); note.toggleClass('tag-ontology-hint', !error);
       note.setText(error ?? hint);
+      if (aliasWarn) {
+        const warnings = aliasCollisionMessages(base, typed(mode), tag);
+        aliasWarn.empty();
+        aliasWarn.hidden = warnings.length === 0;
+        for (const warning of warnings) aliasWarn.createDiv({ text: warning });
+      }
       status.setText(tPlural('sidebar.unsavedChanges', changes)); status.hidden = !changes;
       save.disabled = (tag === undefined ? !draft.name : !changes) || !!error || this.saving;
       // Neither can run while a save is writing, so their buttons say so instead of opening a dialog that does nothing.
@@ -993,13 +1020,26 @@ export class NativeGraphs {
     if (!this.opener(list, kind, placeholder)) return;
     const input = parent.createEl('input', { type: 'text', attr: { placeholder } });
     input.value = mode.query ?? '';
-    input.addEventListener('input', () => { mode.query = input.value; });
     this.formSuggests.push(new TagSuggest(
       this.owner.app,
       input,
       query => this.owner.model ? pickerSuggestions(this.owner.model, mode.base, mode.kind === 'edit' ? mode.tag : undefined, mode.draft, kind, query) : [],
       tag => { mode.draft[kind] = [...mode.draft[kind], tag]; mode.query = ''; this.drawForm(); },
     ));
+    const hint = parent.createDiv('tag-ontology-hint');
+    hint.setAttribute('role', 'status');
+    const syncHint = () => {
+      const message = this.owner.model
+        ? pickerExclusionHint(this.owner.model, mode.base, mode.kind === 'edit' ? mode.tag : undefined, mode.draft, kind, input.value)
+        : undefined;
+      hint.setText(message ?? '');
+      hint.hidden = !message;
+    };
+    input.addEventListener('input', () => { mode.query = input.value; syncHint(); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) syncHint();
+    });
+    syncHint();
     if (focusInput) input.focus();
   }
 
